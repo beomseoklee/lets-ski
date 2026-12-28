@@ -35,7 +35,7 @@ it('checks intermediate x at every crossing once and interpolates the finish', (
 })
 
 it('pushes a stopped racer clear and restores control before immunity expires', () => {
-  const rock = { s: 0, x: 0, radius: 1, kind: 'rock' as const }
+  const rock = { s: 0, x: 0, radius: 1, kind: 'rock' as const, solid: true as const, hardness: 1, height: 2 }
   const track = { ...course, obstacles: [rock] }
   const hit = stepRacer(moving, idle, h, track)
   expect(hit.speed).toBeLessThan(moving.speed / 2)
@@ -58,7 +58,7 @@ it('trades stamina and steering for tuck speed and slows on braking or exhaustio
   expect(tuck.speed).toBeGreaterThan(normal.speed)
   expect(tuck.vx).toBeLessThan(normal.vx)
   expect(tuck.stamina).toBeLessThan(normal.stamina)
-  expect(stepRacer({ ...moving, stamina: 0, strength: 0 }, turn, h, course).speed).toBeLessThan(normal.speed)
+  expect(stepRacer({ ...moving, stamina: 0 }, turn, h, course).speed).toBeLessThan(normal.speed)
   expect(stepRacer(moving, { ...idle, brake: true }, h, course).speed).toBeLessThan(normal.speed)
 })
 
