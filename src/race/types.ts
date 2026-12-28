@@ -1,0 +1,62 @@
+import type { getControlProfile, SkierClass } from '../skier'
+import type { getHandling } from './handling'
+
+export type ControlProfile = ReturnType<typeof getControlProfile>
+export type Handling = ReturnType<typeof getHandling>
+export interface Point { s: number, x: number }
+export interface Gate extends Point { width: number }
+export interface Obstacle extends Point { kind: 'tree' | 'rock', radius: number }
+export interface IcePatch extends Point { width: number, length: number }
+export interface Course {
+  skierClass: SkierClass
+  length: number
+  halfWidth: number
+  slope: number
+  center: (s: number) => number
+  gates: Gate[]
+  obstacles: Obstacle[]
+  ice: IcePatch[] // centred on (s, x)
+}
+export interface Input { steer: number, tuck: boolean, brake: boolean }
+export interface RacerState extends Point {
+  speed: number
+  vx: number
+  edge: number // signed fraction of full edge angle
+  stamina: number
+  tucking: boolean
+  stumble: number
+  immunity: number
+  nextGate: number // index, also count of gates crossed
+  missed: number
+  penalty: number
+  elapsed: number
+  finishTime: number | null
+  dnf: boolean
+}
+export interface Driver {
+  skill: number
+  targets: { error: number, delay: number }[]
+}
+export interface Racer {
+  id: number // player is 0, opponents in bib order
+  name: string
+  state: RacerState
+  handling: Handling
+  driver: Driver | null
+}
+export interface Standing {
+  id: number
+  name: string
+  place: number
+  finishTime: number | null
+  penalty: number
+  totalTime: number | null
+  dnf: boolean
+}
+export interface Race {
+  course: Course
+  phase: 'countdown' | 'racing' | 'finished'
+  countdown: number
+  racers: Racer[] // stable bib order
+  standings: Standing[] // live place order
+}
