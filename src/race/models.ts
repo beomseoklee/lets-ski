@@ -9,7 +9,7 @@ import type { Course } from './types'
 const navy = 0x142846
 const snow = 0xf5fcff
 const gold = 0xffbe18
-const suits = [0xff5414, 0x0958d4, 0x388646, 0xd51f5a, 0x7135be, 0x07889c, 0x263357, 0xce318e]
+const suits = [0xf0201a, 0x0958d4, 0x388646, 0xf2b90c, 0x7135be, 0x07889c, 0x80542e, 0xce318e]
 
 export function skier(id: number) {
   const root = new T.Group()
@@ -18,6 +18,10 @@ export function skier(id: number) {
   body.position.y = .78
   const materials: T.MeshStandardMaterial[] = []
   const suit = suits[id]!
+  const playerNavy = 0x1f2f5e
+  const kit = id === 0
+    ? { ski: suit, accent: suit, boot: snow, shin: playerNavy, trim: playerNavy, helmet: playerNavy, band: suit }
+    : { ski: navy, accent: snow, boot: navy, shin: suit, trim: navy, helmet: suit, band: navy }
   function part(parent: T.Group, color: number, x: number, y: number, z: number,
     w: number, h: number, d: number, round = false) {
     const mesh = new T.Mesh(round ? new T.IcosahedronGeometry(.55, 1) : new T.BoxGeometry(),
@@ -30,22 +34,22 @@ export function skier(id: number) {
   }
   for (const side of [-1, 1]) {
     const x = side * .19
-    part(root, navy, x, .04, 0, .13, .06, 1.97)
+    part(root, kit.ski, x, .04, 0, .13, .06, 1.97)
     part(root, suit, x, .08, -.96, .13, .06, .26).rotation.x = .35
-    part(root, id ? snow : gold, x, .08, .75, .13, .03, .45)
-    part(root, navy, x, .18, 0, .18, .24, .36)
-    part(root, suit, x, .39, -.08, .19, .42, .21).rotation.x = -.42
-    part(root, navy, x * .8, .68, -.04, .22, .44, .24).rotation.x = .55
+    part(root, kit.accent, x, .08, .75, .13, .03, .45)
+    part(root, kit.boot, x, .18, 0, .18, .24, .36)
+    part(root, kit.shin, x, .39, -.08, .19, .42, .21).rotation.x = -.42
+    part(root, kit.trim, x * .8, .68, -.04, .22, .44, .24).rotation.x = .55
     part(body, suit, side * .33, .35, -.03, .17, .51, .19).rotation.z = side * .32
-    part(body, navy, side * .42, .12, -.1, .17, .2, .22, true)
+    part(body, kit.trim, side * .42, .12, -.1, .17, .2, .22, true)
     part(body, navy, side * .42, -.2, .49, .035, 1.45, .035).rotation.x = -1.05
     part(body, suit, side * .42, -.5, 1, .14, .04, .14).rotation.x = -1.05
   }
   part(body, suit, 0, .31, 0, .53, .7, .39)
   part(body, snow, 0, .46, 0, .55, .115, .4)
   part(body, navy, 0, .7, 0, .34, .18, .34)
-  part(body, id ? suit : gold, 0, .92, -.07, .45, .47, .49, true)
-  part(body, navy, 0, .91, -.1, .46, .105, .5)
+  part(body, kit.helmet, 0, .92, -.07, .45, .47, .49, true)
+  part(body, kit.band, 0, .91, -.1, .46, .105, .5)
   part(body, 0x3ee1ff, 0, .91, -.32, .38, .13, .1)
   const shadow = new T.Mesh(new T.CircleGeometry(1, 16),
     new T.MeshBasicMaterial({ color: navy, fog: false, transparent: true, opacity: .22, depthWrite: false }))

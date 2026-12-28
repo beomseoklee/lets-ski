@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { generateCourse } from './course'
-import { landscape } from './models'
+import { landscape, skier } from './models'
 import { createRace, stepRace } from './race'
 import { createScene } from './scene'
 
@@ -27,6 +27,33 @@ function fullArt() {
     pine: new T.Texture(), rock: new T.Texture(),
   }
 }
+
+it('gives the player a red jacket and navy helmet and keeps rivals clear of both reds', () => {
+  function colours(id: number) {
+    const parts = skier(id).body.children.filter((part): part is T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> =>
+      part instanceof T.Mesh)
+    // The torso and helmet are the largest box and rounded part respectively.
+    const volume = ({ scale }: T.Mesh) => scale.x * scale.y * scale.z
+    parts.sort((a, b) => volume(b) - volume(a))
+    const jacket = parts.find(part => part.geometry instanceof T.BoxGeometry)!
+    const helmet = parts.find(part => part.geometry instanceof T.IcosahedronGeometry)!
+    return { jacket: jacket.material.color, helmet: helmet.material.color }
+  }
+  function distance(a: T.Color, b: T.Color) {
+    const x = a.clone().convertLinearToSRGB()
+    const y = b.clone().convertLinearToSRGB()
+    return Math.hypot(x.r - y.r, x.g - y.g, x.b - y.b)
+  }
+
+  const player = colours(0)
+  expect(distance(player.jacket, new T.Color(0xf0201a))).toBeLessThan(.1)
+  expect(distance(player.helmet, new T.Color(0x1f2f5e))).toBeLessThan(.1)
+  for (let id = 1; id < 8; id++) {
+    const { jacket } = colours(id)
+    expect(distance(jacket, player.jacket)).toBeGreaterThan(.4)
+    expect(distance(jacket, new T.Color(0xed180e))).toBeGreaterThan(.4)
+  }
+})
 
 it.each([true, false])('builds landscape batches and simulated gates with art=%s', withArt => {
   const textures = withArt ? fullArt() : undefined
