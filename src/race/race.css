@@ -81,3 +81,19 @@
   }
   @keyframes race-flash { to { opacity: 0 } }
 }
+
+.race-card-title, .race-finish, .race-portraits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.race-portrait { width: 3.5rem; height: 5.25rem; object-fit: contain }
+.race-heading { display: flex; align-items: center; gap: .75rem }
+.race-cards article:has(:disabled) .race-portrait { opacity: .45 }
+.race-portraits .race-portrait { width: clamp(4rem, 10vw, 8rem); height: auto; aspect-ratio: 2 / 3 }
+.race-finish .race-results { margin-top: .5rem }
+.race-finish :is(th,td) { padding-block: .25rem }
+@media (max-width: 46rem) {
+  .race-finish { flex-direction: column; gap: 0 }
+}

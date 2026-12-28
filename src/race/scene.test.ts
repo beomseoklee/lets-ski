@@ -21,34 +21,65 @@ vi.mock('three', async importOriginal => ({
   },
 }))
 
-it('builds the landscape batches and places both poles at each simulated gate', () => {
+function fullArt() {
+  return {
+    snow: new T.Texture(), ice: new T.Texture(), backdrop: new T.Texture(),
+    pine: new T.Texture(), rock: new T.Texture(),
+  }
+}
+
+it.each([true, false])('builds landscape batches and simulated gates with art=%s', withArt => {
+  const textures = withArt ? fullArt() : undefined
   const course = generateCourse('master', 2)
   const scene = new T.Scene()
-  const { slope, horizon } = landscape(scene, course)
+  const { slope, horizon } = landscape(scene, course, textures)
   scene.updateMatrixWorld()
 
-  function batch(parent: T.Group, type: string) {
+  function batch(parent: T.Group, type: string, map: T.Texture | null = null) {
     const matches = parent.children.filter((child): child is T.InstancedMesh =>
-      child instanceof T.InstancedMesh && child.geometry.type === type)
+      child instanceof T.InstancedMesh && child.geometry.type === type && child.material.map === map)
     expect(matches, type).toHaveLength(1)
     const mesh = matches[0]!
     expect(mesh.instanceColor?.count).toBe(mesh.count)
     return mesh
   }
   const boxes = batch(slope, 'BoxGeometry')
-  const foliage = batch(slope, 'ConeGeometry')
-  const rocks = batch(slope, 'DodecahedronGeometry')
-  const peaks = batch(horizon, 'ConeGeometry')
   const roadsideTrees = 2 * Math.ceil((course.length + 150 + 16) / 4)
-  expect(boxes.count).toBeGreaterThan(roadsideTrees + 6 * course.gates.length)
-  expect(rocks.count).toBe(course.obstacles.filter(o => o.kind === 'rock').length)
-  expect(foliage.count).toBe(3 * (roadsideTrees + course.obstacles.length - rocks.count))
-  expect(peaks.count).toBe(38)
+  const rocks = course.obstacles.filter(o => o.kind === 'rock')
+  const trees = course.obstacles.filter(o => o.kind === 'tree')
+  const pineCount = roadsideTrees + trees.length
+  const markers = 2 * (Math.ceil((course.length + 150) / 12) + 1)
+  const finish = 2 + 4 * course.halfWidth
+  expect(boxes.count).toBe(2 * markers + 13 * course.ice.length + 6 * course.gates.length
+    + 1 + finish + (textures ? 0 : pineCount))
 
   const matrix = new T.Matrix4()
-  foliage.getMatrixAt(0, matrix)
   const up = new T.Vector3(0, 1, 0)
-  expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)
+  if (textures) {
+    expect(batch(slope, 'BoxGeometry', textures.ice).count).toBe(course.ice.length)
+    expect(horizon.children).toHaveLength(1)
+    const sky = horizon.children[0]
+    expect(sky instanceof T.Mesh && sky.material.map).toBe(textures.backdrop)
+    for (const [kind, obstacles, offset, pixels] of [
+      ['pine', trees, roadsideTrees, 768], ['rock', rocks, 0, 512],
+    ] as const) {
+      const pictures = batch(slope, 'PlaneGeometry', textures[kind])
+      expect(pictures.count).toBe(offset + obstacles.length)
+      obstacles.forEach(({ x, s }, i) => {
+        pictures.getMatrixAt(offset + i, matrix)
+        const foot = new T.Vector3(0, -.5 + 12 / pixels, 0).applyMatrix4(matrix)
+        expect(foot.distanceTo(new T.Vector3(x, 0, -s))).toBeLessThan(.001)
+        expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)
+      })
+    }
+  } else {
+    const foliage = batch(slope, 'ConeGeometry')
+    expect(foliage.count).toBe(3 * pineCount)
+    expect(batch(slope, 'DodecahedronGeometry').count).toBe(rocks.length)
+    expect(batch(horizon, 'ConeGeometry').count).toBe(38)
+    foliage.getMatrixAt(0, matrix)
+    expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)
+  }
 
   const poles: { x: number, y: number, s: number, color: number }[] = []
   for (let i = 0; i < boxes.count; i++) {
@@ -65,7 +96,7 @@ it('builds the landscape batches and places both poles at each simulated gate', 
     for (const side of [-1, 1]) {
       const pole = poles.find(p => Math.abs(p.s - s) < .001 && Math.abs(p.x - (x + side * width / 2)) < .001)
       expect(pole?.y).toBe(1.5)
-      expect(pole?.color).toBe(i % 2 ? 0x034bec : 0xf31539)
+      expect(pole?.color).toBe(i % 2 ? 0x0757ed : 0xed180e)
     }
   })
 })
@@ -76,7 +107,10 @@ it('projects positive steering to screen right and disposes the actual scene gra
   race.phase = 'racing'
   race.racers[0]!.state.speed = 20
   const host = document.createElement('div')
-  const view = createScene(host, race)
+  const textures = fullArt()
+  const disposeMap = vi.fn()
+  for (const texture of Object.values(textures)) texture.addEventListener('dispose', disposeMap)
+  const view = createScene(host, race, textures)
   let next = race
   for (let i = 0; i < 30; i++) next = stepRace(next, { steer: 1, tuck: false, brake: false })
   view.draw(race, next, .5, 1 / 60)
@@ -84,6 +118,7 @@ it('projects positive steering to screen right and disposes the actual scene gra
   scene.updateMatrixWorld()
   const slope = camera.parent!
   const piste = slope.children.find(child => child instanceof T.Mesh && child.geometry.type === 'BufferGeometry')!
+  expect(piste instanceof T.Mesh && piste.material.map).toBe(textures.snow)
   const ray = new T.Raycaster(new T.Vector3(.1, 5, -1), new T.Vector3(0, -1, 0))
   expect(ray.intersectObject(piste)).toHaveLength(1)
   const player = slope.getObjectByName('skier-0')!
@@ -106,6 +141,7 @@ it('projects positive steering to screen right and disposes the actual scene gra
     }
   })
   view.dispose()
+  expect(disposeMap).not.toHaveBeenCalled()
   expect(resources).toBeGreaterThan(0)
   expect(disposed).toHaveBeenCalledTimes(resources)
   expect(release).toHaveBeenCalledOnce()

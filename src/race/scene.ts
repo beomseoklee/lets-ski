@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { RaceTextures } from './art'
 import { OPPONENTS, START_SPACING } from './config'
 import { landscape, skier } from './models'
 import type { Race } from './types'
@@ -9,7 +10,7 @@ export interface RaceScene {
   dispose(): void
 }
 
-export function createScene(host: HTMLElement, race: Race): RaceScene {
+export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures): RaceScene {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const scene = new T.Scene()
   function dispose() {
@@ -18,7 +19,7 @@ export function createScene(host: HTMLElement, race: Race): RaceScene {
       if (object instanceof T.InstancedMesh) object.dispose()
       object.geometry.dispose()
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-        for (const value of Object.values(material)) if (value instanceof T.Texture) value.dispose()
+        // Texture lifetime belongs to mountRace, including maps shared by meshes.
         material.dispose()
       }
     })
@@ -29,7 +30,7 @@ export function createScene(host: HTMLElement, race: Race): RaceScene {
 
   try {
     host.prepend(renderer.domElement)
-    const { slope, highlight, horizon } = landscape(scene, race.course)
+    const { slope, highlight, horizon } = landscape(scene, race.course, textures)
     const camera = new T.PerspectiveCamera(55, 1, .1, race.course.length + 300)
     // The entire piste, including the camera, pitches downhill. In its
     // local frame forward is -Z, so +X (positive steer) is screen right.
@@ -96,6 +97,7 @@ export function createScene(host: HTMLElement, race: Race): RaceScene {
       const back = Math.max(0, startDistance - 7.5) * (1 - T.MathUtils.smoothstep(state.s, 0, 24))
       camera.position.z = player.z + 7.5 + back
       camera.position.y = 4.3 + back * .45
+      if (textures?.backdrop) horizon.position.copy(camera.position)
       const fov = T.MathUtils.damp(camera.fov, 55 + state.speed * .22, 4, dt)
       if (Math.abs(fov - camera.fov) > .001) {
         camera.fov = fov

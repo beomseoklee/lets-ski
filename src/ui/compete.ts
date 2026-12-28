@@ -3,7 +3,7 @@ import { CLASSES } from '../race/config'
 import { canEnter } from '../race/rewards'
 import '../race/race.css'
 import type { ScreenContext } from './context'
-import { button, el, formatMoney } from './dom'
+import { artImage, button, el, formatMoney } from './dom'
 
 const descriptions: Record<SkierClass, string> = {
   beginner: 'Wide turns and plenty of room to recover.',
@@ -17,6 +17,8 @@ export function renderCompete(ctx: ScreenContext): HTMLElement {
   const cards = el('div', { class: 'grid race-cards' })
   const content = el('div', {}, cards)
   const heading = el('h2', { text: 'Compete', attrs: { tabindex: '-1' } })
+  const titleRow = el('div', { class: 'race-heading' }, heading,
+    artImage('skiers/player.png', 'You', 'race-portrait'))
   const exit = () => ctx.go('compete')
   let unmount: (() => void) | undefined
 
@@ -24,11 +26,15 @@ export function renderCompete(ctx: ScreenContext): HTMLElement {
     unmount?.()
     const host = el('div', {}, 'Loading course… ', button('Back', exit))
     content.replaceChildren(host)
+    titleRow.replaceChildren(heading)
     heading.focus()
     try {
-      const { mountRace } = await import('../race/mount')
+      const [{ mountRace }, { loadRaceArt }] = await Promise.all([import('../race/mount'), import('../race/art')])
       if (!host.isConnected) return
+      const art = await loadRaceArt(skierClass)
+      if (!host.isConnected) return art.dispose()
       unmount = mountRace(host, {
+        art,
         skierId: ctx.skier.id, store: ctx.store, skierClass,
         onExit: home => ctx.go(home ? 'home' : 'compete'),
         onRaceAgain: () => start(skierClass),
@@ -45,10 +51,12 @@ export function renderCompete(ctx: ScreenContext): HTMLElement {
     const awards = ['1st', '2nd', '3rd'].map((place, j) =>
       el('li', {}, place + ' ', el('strong', { text: formatMoney(prizes[j]!) })))
     cards.append(el('article', { class: 'panel' },
-      el('h3', { text: title }), el('strong', { text: length + ' m · ' + slope + '°' }),
+      el('div', { class: 'race-card-title' },
+        el('div', {}, el('h3', { text: title }), el('strong', { text: length + ' m · ' + slope + '°' })),
+        artImage(`skiers/rival-${level}.png`, 'Rival', 'race-portrait')),
       el('p', { text: descriptions[level] }), el('ul', { class: 'ranks' }, ...awards),
       el('p', { class: 'muted', text: locked ? 'Finish in the top 3 in ' + SKIER_CLASSES[i - 1] + ' to unlock.' : 'Ready to race' }),
       button(locked ? 'Locked' : 'Race ' + title, () => start(level), { disabled: locked, class: locked ? '' : 'btn-primary' })))
   })
-  return el('section', {}, heading, content)
+  return el('section', {}, titleRow, content)
 }

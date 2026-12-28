@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore } from '../skier'
+import { createSkierStore, SKIER_CLASSES } from '../skier'
 import { renderCompete } from '../ui/compete'
+import * as artModule from './art'
+import * as mountModule from './mount'
 import { TIME_LIMIT } from './config'
-import { mountRace } from './mount'
 import type { Race } from './types'
 
 const frames = new Map<number, FrameRequestCallback>()
@@ -46,10 +47,11 @@ function setup() {
   const host = document.createElement('div')
   document.body.append(host)
   const scene = { resize: vi.fn(), dispose: vi.fn(), draw: vi.fn() }
-  const options = { store, skierId: saved.skier.id, skierClass: 'beginner' as const,
+  const art = { textures: { snow: null, ice: null, backdrop: null, pine: null, rock: null }, dispose: vi.fn() }
+  const options = { art, store, skierId: saved.skier.id, skierClass: 'beginner' as const,
     onExit: vi.fn(), onRaceAgain: vi.fn() }
   function start(result?: 'winner' | 'last' | 'dnf') {
-    return mountRace(host, options, (_, race) => {
+    return mountModule.mountRace(host, options, (_, race) => {
       if (result) {
         race.phase = 'racing'
         const state = race.racers[0]!.state
@@ -76,11 +78,54 @@ it('disables locked cards and ignores a late import after navigation', async () 
   expect(frames.size).toBe(0)
 })
 
+it('shows portraits on all cards and keeps the player fallback outside the heading', async () => {
+  const { host, options, skier } = setup()
+  const screen = renderCompete({ store: options.store, skier, go: vi.fn(), commit: vi.fn() })
+  host.append(screen)
+  const heading = screen.querySelector('h2')!
+  const player = heading.nextElementSibling!
+  expect(player.getAttribute('src')).toBe(import.meta.env.BASE_URL + 'art/skiers/player.png')
+  const cards = screen.querySelectorAll('article')
+  SKIER_CLASSES.forEach((level, i) => {
+    expect(cards[i]!.querySelector('img')?.getAttribute('src'))
+      .toBe(import.meta.env.BASE_URL + 'art/skiers/rival-' + level + '.png')
+  })
+  player.dispatchEvent(new Event('error'))
+  expect(heading.nextElementSibling?.textContent).toBe('You')
+  expect(heading.textContent).toBe('Compete')
+  screen.querySelector('button')!.click()
+  expect(screen.querySelector('.race-portrait')).toBeNull()
+  screen.remove()
+  await vi.dynamicImportSettled()
+})
+
+it('disposes pending art without mounting after leaving the picker', async () => {
+  const { host, options, skier } = setup()
+  let resolve!: (art: artModule.RaceArt) => void
+  const pending = new Promise<artModule.RaceArt>(done => { resolve = done })
+  const load = vi.spyOn(artModule, 'loadRaceArt').mockReturnValue(pending)
+  const mount = vi.spyOn(mountModule, 'mountRace').mockReturnValue(vi.fn())
+  const screen = renderCompete({ store: options.store, skier, go: () => screen.remove(), commit: vi.fn() })
+  host.append(screen)
+  screen.querySelector('button')!.click()
+  expect(screen.querySelector('.race-portrait')).toBeNull()
+  await vi.dynamicImportSettled()
+  expect(load).toHaveBeenCalledExactlyOnceWith('beginner')
+  screen.querySelector('button')!.click()
+  resolve(options.art)
+  await pending
+  expect(mount).not.toHaveBeenCalled()
+  expect(options.art.dispose).toHaveBeenCalledOnce()
+})
+
 it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, including zero rewards', result => {
   const { start, host, record, options, skier } = setup()
-  start(result)
+  const unmount = start(result)
   const focus = vi.spyOn(HTMLElement.prototype, 'focus')
   tick(10)
+  expect(options.art.dispose).toHaveBeenCalledOnce()
+  expect([...host.querySelectorAll('img')].map(img => img.getAttribute('src')))
+    .toEqual(['player', 'rival-beginner'].map(name => import.meta.env.BASE_URL + 'art/skiers/' + name + '.png'))
   expect(record).toHaveBeenCalledTimes(1)
   const prizeMoney = result === 'winner' ? 200 : result === 'last' ? 10 : 0
   expect(record.mock.calls[0]![1]).toMatchObject({ prizeMoney, xp: result === 'winner' ? 45 : result === 'last' ? 10 : 0 })
@@ -91,6 +136,8 @@ it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, incl
   expect(document.activeElement).toBe(host.querySelector('h3'))
   expect(focus).toHaveBeenCalledWith({ preventScroll: true })
   expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+  unmount()
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   expect(frames.size).toBe(0)
 })
 
@@ -114,20 +161,22 @@ it('retries with the same ID, then starts a new race with one loop', () => {
 })
 
 it('releases the scene, observer and each global listener on removal', () => {
-  const { host, start, record, scene } = setup()
+  const { host, start, record, scene, options } = setup()
   const add = vi.spyOn(window, 'addEventListener')
   const remove = vi.spyOn(window, 'removeEventListener')
   const watch = vi.spyOn(document, 'addEventListener')
   const unwatch = vi.spyOn(document, 'removeEventListener')
   const unmount = start()
   tick(35)
-  host.remove()
+  host.replaceChildren()
   tick()
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   unmount()
   for (const name of ['keydown', 'keyup', 'blur', 'resize']) {
     expect(remove).toHaveBeenCalledWith(name, add.mock.calls.find(c => c[0] === name)![1])
   }
   expect(unwatch).toHaveBeenCalledWith('visibilitychange', watch.mock.calls.find(c => c[0] === 'visibilitychange')![1])
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   expect(disconnect).toHaveBeenCalledTimes(1)
   expect(scene.dispose).toHaveBeenCalledTimes(1)
   expect(frames.size).toBe(0)
@@ -135,7 +184,7 @@ it('releases the scene, observer and each global listener on removal', () => {
 })
 
 it('steers right, pauses, respects button focus and never records a quit', () => {
-  const { start, scene, record, control } = setup()
+  const { start, scene, record, control, options } = setup()
   start()
   const startX = (scene.draw.mock.lastCall![1] as Race).racers[0]!.state.x
   const key = (code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true }))
@@ -155,6 +204,7 @@ it('steers right, pauses, respects button focus and never records a quit', () =>
   leave.focus()
   expect(key('Space')).toBe(true)
   leave.click()
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   expect(window.scrollTo).not.toHaveBeenCalled()
   expect(frames.size).toBe(0)
   expect(record).not.toHaveBeenCalled()
@@ -162,9 +212,11 @@ it('steers right, pauses, respects button focus and never records a quit', () =>
 
 it('shows a way back when the renderer cannot start', () => {
   const { host, options, control, record } = setup()
-  mountRace(host, options, () => { throw Error('No context') })
+  mountModule.mountRace(host, options, () => { throw Error('No context') })
   expect(host.textContent).toContain('WebGL')
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   control('Back').click()
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   expect(options.onExit).toHaveBeenCalledOnce()
   expect(record).not.toHaveBeenCalled()
   expect(frames.size).toBe(0)
@@ -194,7 +246,9 @@ it('cleans up even when drawing the first frame fails', () => {
   expect(scene.dispose).toHaveBeenCalledOnce()
   expect(frames.size).toBe(0)
   expect(host.textContent).toContain('WebGL')
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   control('Back').click()
+  expect(options.art.dispose).toHaveBeenCalledOnce()
   expect(options.onExit).toHaveBeenCalledOnce()
 })
 

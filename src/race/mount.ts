@@ -1,6 +1,7 @@
 import { getSkierControlProfile, type SkierClass } from '../skier'
 import type { SkierStore } from '../ui/context'
-import { button, el, formatMoney } from '../ui/dom'
+import { artImage, button, el, formatMoney } from '../ui/dom'
+import type { RaceArt } from './art'
 import { STEP } from './config'
 import { clock, createHud } from './hud'
 import { createRace, stepRace } from './race'
@@ -10,6 +11,7 @@ import { createRaceId, settleRace } from './settle'
 import type { Input, Race } from './types'
 
 interface MountOptions {
+  art: RaceArt
   store: SkierStore
   skierId: string
   skierClass: SkierClass
@@ -36,7 +38,11 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
       row.insertCell().textContent = value
   }
   const payment = el('p', { attrs: { 'aria-live': 'polite' } })
-  const panel = el('div', { class: 'panel' }, heading, table, payment,
+  const portraits = el('div', { class: 'race-portraits' },
+    artImage('skiers/player.png', 'You', 'race-portrait'),
+    artImage(`skiers/rival-${skierClass}.png`, 'Rival', 'race-portrait'))
+  const panel = el('div', { class: 'panel' }, heading,
+    el('div', { class: 'race-finish' }, portraits, table), payment,
     el('div', { class: 'actions' }, button('Race again', onRaceAgain, { class: 'btn-primary' }),
       button('Choose class', () => onExit()), button('Home', () => onExit(true))))
   root.replaceChildren(panel)
@@ -63,7 +69,7 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
 }
 
 export function mountRace(container: HTMLElement, options: MountOptions,
-  factory: (host: HTMLElement, race: Race) => RaceScene = createScene): () => void {
+  factory: typeof createScene = createScene): () => void {
   const { skierId, store, skierClass, onExit } = options
   const root = el('div', { class: 'race' })
   container.replaceChildren(root)
@@ -86,6 +92,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     clear()
     scene?.dispose()
     scene = undefined
+    options.art.dispose()
   }
   function unmount() {
     stop()
@@ -178,7 +185,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause' }),
     button('Leave race', leave)))
   try {
-    scene = factory(hud.viewport, current)
+    scene = factory(hud.viewport, current, options.art.textures)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', clear)

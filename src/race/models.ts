@@ -1,10 +1,11 @@
 import * as T from 'three'
+import type { RaceTextures } from './art'
 import { createRng } from './rng'
 import type { Course } from './types'
 
 // Replace the primitives here with local model parts or textured meshes.
 // Keep the ski contact point at the origin, facing -Z, and preserve the
-// body pivot. The scene owns all attached geometry, maps and materials.
+// body pivot. The scene owns geometry and materials, and borrows race maps.
 const navy = 0x142846
 const snow = 0xf5fcff
 const gold = 0xffbe18
@@ -68,20 +69,50 @@ export function skier(id: number) {
   return { root, body, setOverlap }
 }
 
-// A ribbon sampled across the centre line. Slightly alternating tints
-// suggest corduroy without texture downloads or a large shadow map.
-function piste(course: Course) {
+// GUESS Light, high-visibility haze and sunlight for each painted sky.
+const palettes = {
+  beginner: { fog: 0xd8efff, sun: 0xffefd8 },
+  intermediate: { fog: 0xe2eff9, sun: 0xfff3df },
+  advanced: { fog: 0xf5dfeb, sun: 0xffd6ac },
+  expert: { fog: 0xd3e2ef, sun: 0xe8f2ff },
+  master: { fog: 0xc6dcf6, sun: 0xd7e4ff },
+}
+
+function skyline(map: T.Texture) {
+  // Camera-relative, 200 m forward. Repeat across the view, extending
+  // the top row of sky above the image with clamp-to-edge wrapping.
+  const width = 800
+  const height = 64
+  const repeats = width / (height * 2048 / 683)
+  const geometry = new T.PlaneGeometry(width, height * 2)
+  const uv = geometry.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, .5 + (uv.getX(i) - .5) * repeats, uv.getY(i) * 2)
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ map, fog: false, depthWrite: false }))
+  // Overlap the distant snow slightly. Fog colour fills below the treeline
+  // where the finite piste ends, particularly at the sides of wide views.
+  mesh.position.set(0, height - 5, -200)
+  mesh.renderOrder = -1
+  return mesh
+}
+
+function piste(course: Course, map: T.Texture | null) {
   const edge = course.halfWidth
   const bands = [-110, -edge, ...Array.from({ length: 39 }, (_, i) => edge * ((i + 1) / 20 - 1)), edge, 110]
   const points: number[] = []
+  const uv: number[] = []
   const colors: number[] = []
   const indices: number[] = []
+  const tints = map
+    ? { edge: 0xeff6fc, light: 0xffffff, dark: 0xf9fcff }
+    : { edge: 0xc2ddf2, light: 0xeaf5ff, dark: 0xe4eff9 }
   for (let j = 1; j < bands.length; j++) {
-    const tint = new T.Color(j === 1 || j === bands.length - 1 ? 0xc2ddf2 : j % 2 ? 0xe4eff9 : 0xeaf5ff)
+    const tint = new T.Color(j === 1 || j === bands.length - 1 ? tints.edge : j % 2 ? tints.dark : tints.light)
     for (let s = -32; s <= course.length + 240; s += 4) {
       const k = points.length / 3
       for (const x of [bands[j - 1]!, bands[j]!]) {
         points.push(course.center(s) + x, 0, -s)
+        uv.push((course.center(s) + x) / 14, s / 14)
         colors.push(tint.r, tint.g, tint.b)
       }
       if (s > -32) indices.push(k - 2, k - 1, k, k, k - 1, k + 1)
@@ -89,24 +120,27 @@ function piste(course: Course) {
   }
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geometry.setIndex(indices)
-  return new T.Mesh(geometry, new T.MeshBasicMaterial({ vertexColors: true }))
+  return new T.Mesh(geometry, new T.MeshBasicMaterial({ vertexColors: true, map }))
 }
 
-export function landscape(scene: T.Scene, course: Course) {
+export function landscape(scene: T.Scene, course: Course, textures?: RaceTextures) {
   const random = createRng(course.length)
-  scene.background = new T.Color(0x89cef7)
-  scene.fog = new T.Fog(0xd8efff, 44, 180)
-  const sun = new T.DirectionalLight(0xffefd8, 2.1)
+  const palette = palettes[textures?.backdrop ? course.skierClass : 'beginner']
+  scene.background = new T.Color(textures?.backdrop ? palette.fog : 0x89cef7)
+  scene.fog = new T.Fog(palette.fog, 44, 180)
+  const sun = new T.DirectionalLight(palette.sun, 2.1)
   sun.position.set(-35, 60, 20)
   scene.add(sun, new T.HemisphereLight(0xffffff, 0x9fbada, 1.85))
   const slope = new T.Group()
   slope.rotation.x = -T.MathUtils.degToRad(course.slope)
   scene.add(slope)
-  slope.add(piste(course))
+  slope.add(piste(course, textures?.snow ?? null))
 
   const shapes = {
+    pine: new T.PlaneGeometry(), rock: new T.PlaneGeometry(), ice: new T.BoxGeometry(),
     box: new T.BoxGeometry(), cone: new T.ConeGeometry(1, 1, 7),
     stone: new T.DodecahedronGeometry(1), peak: new T.ConeGeometry(1, 1, 5),
   }
@@ -124,15 +158,27 @@ export function landscape(scene: T.Scene, course: Course) {
     batch.push({ matrix, color: new T.Color(color) })
     return matrix
   }
+  if (textures?.backdrop) horizon.add(skyline(textures.backdrop))
   for (let i = -9; i <= 9; i++) {
     const height = 27 + random() * 23
     const distance = 192 + random() * 25
+    // Keep tree and streak randomness identical with either skyline.
+    if (textures?.backdrop) continue
     stamp('peak', 0x96b7d9, i * 24, height / 2 - 12, distance, 54, height, 34)
     stamp('peak', snow, i * 24, height * .85 - 12, distance, 16.5, height * .3, 10.5)
   }
   // Trees grow vertically, making the pitch of the run visible.
   const upright = new T.Matrix4().makeRotationX(-slope.rotation.x)
+  function picture(kind: 'pine' | 'rock', x: number, s: number, r: number) {
+    const pixels = kind === 'pine' ? 768 : 512
+    // Pine foliage spans about 3/4 of its canvas. Rocks fill nearly all of it.
+    const width = 2 * r / (kind === 'pine' ? .75 : .95)
+    const height = width * pixels / 512
+    upright.setPosition(x, 0, -s)
+    stamp(kind, 0xffffff, 0, height * (.5 - 12 / pixels), 0, width, height, 1).premultiply(upright)
+  }
   function pine(x: number, s: number, r: number) {
+    if (textures?.pine) return picture('pine', x, s, r)
     upright.setPosition(x, 0, -s)
     stamp('box', 0x59433e, 0, r, 0, .4 * r, 2 * r, .4 * r).premultiply(upright)
     stamp('cone', 0x155061, 0, 2 * r, 0, r, 2.6 * r, r).premultiply(upright)
@@ -151,15 +197,19 @@ export function landscape(scene: T.Scene, course: Course) {
   }
   for (const o of course.obstacles) {
     if (o.kind === 'tree') pine(o.x, o.s, o.radius)
+    else if (textures?.rock) picture('rock', o.x, o.s, o.radius)
     else stamp('stone', 0x566788, o.x, .28, o.s, o.radius, o.radius, o.radius)
   }
   for (const p of course.ice) {
-    stamp('box', 0x60d4ff, p.x, .003, p.s, p.width, .008, p.length)
+    if (textures?.ice) {
+      stamp('box', 0x217ebc, p.x, .002, p.s, p.width, .008, p.length)
+      stamp('ice', 0x80daff, p.x, .005, p.s, p.width - .32, .008, p.length - .32)
+    } else stamp('box', 0x60d4ff, p.x, .003, p.s, p.width, .008, p.length)
     for (let i = 0; i < 12; i++)
       stamp('box', 0xb5faff, p.x + random() * 8 - 4, .01, p.s + random() * 14 - 7, .12, .01, 3)
   }
   course.gates.forEach(({ x, s, width }, i) => {
-    const color = i % 2 ? 0x034bec : 0xf31539
+    const color = i % 2 ? 0x0757ed : 0xed180e
     for (const side of [-1, 1]) {
       const pole = x + side * width / 2
       stamp('box', color, pole, 1.5, s, .15, 3, .15)
@@ -186,8 +236,12 @@ export function landscape(scene: T.Scene, course: Course) {
       stamp('box', (i + j) % 2 ? navy : snow, finish + i + .5, 5.5 + j, course.length, 1, 1, .8)
 
   for (const [shape, batch] of batches) {
-    const material = shape === 'peak' ? new T.MeshLambertMaterial({ fog: false, depthWrite: false, flatShading: true })
-      : new T.MeshLambertMaterial({ flatShading: true })
+    const material = shape === 'pine' || shape === 'rock'
+      ? new T.MeshBasicMaterial({ map: textures![shape], alphaTest: .5 })
+      : shape === 'ice' ? new T.MeshBasicMaterial({ map: textures!.ice })
+      : new T.MeshLambertMaterial({
+        fog: shape !== 'peak', depthWrite: shape !== 'peak', flatShading: true,
+      })
     const mesh = new T.InstancedMesh(shapes[shape], material, batch.length)
     batch.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix)

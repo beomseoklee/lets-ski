@@ -27,4 +27,4 @@ Run `npm run dev` to start Vite. Use `npm test` to run tests, `npm run typecheck
 - `src/ui/` holds the screens.
 - `src/skier/` manages skier state, balance values (`config.ts`) and saves. See its README.
 - `src/race/` contains the race simulation, 3D view and results.
-- `public/art/` holds static art.
+- `public/art/` holds race art and other images. Missing race images fall back to simple shapes.
