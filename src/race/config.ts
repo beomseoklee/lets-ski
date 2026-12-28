@@ -137,3 +137,32 @@ export const VIEW = {
   lean: .65, airCrouch: .18, bumpCrouch: .13, // radians, metres
   skyDistance: 3000, far: 6500, skyHeight: .42, treeLine: .045, // last two relative to distance
 }
+
+// GUESS cosmetic distances in metres, speeds in m/s, times in seconds.
+export const EFFECTS = {
+  tracks: { player: 120, rival: 50, spacing: .6, skiOffset: .19, width: .105, lift: .035 },
+  spray: {
+    count: 1024, size: .094, life: .56, burst: 34, rate: 150, // flakes/s
+    kick: 4.8, skid: 3, brake: 4, // rival braking threshold in m/s²
+  },
+  flakes: { beginner: 180, intermediate: 300, advanced: 360, expert: 930, master: 660 },
+  snow: { width: 34, height: 26, depth: 28, fall: 1.7, drift: .52, size: .055 },
+  streak: { count: 22, threshold: 24, length: 1.25, opacity: .16 },
+  detail: { rows: 64, perRow: 6, radius: .045 },
+  valley: {
+    ranges: [350, 700, 1300, 2200], haze: .55, river: 310, bank: 23,
+    forestSpacing: .85, forestBuffer: 6, minPine: 5, maxPine: 11,
+    frost: .09, shadowTint: .65, // colour blend fractions
+    flank: 290, runout: 235, apron: 150, relief: [.07, .086, .11, .13], // ridge height / range
+    crop: .115, fullRelief: 950, // fraction of sky texture cropped, vertical drop for full-size ridges
+  },
+  // GUESS audio gains linear, frequencies in Hz, threshold in dB.
+  audio: {
+    gain: .58, limit: -10, smooth: .042, fade: .008, attack: .003, release: .16, ratio: 18,
+    wind: .42, scrape: .32, rival: .075, earshot: 18,
+    breeze: 260, rush: 1500, edge: 1400, ice: 4300,
+    countdown: { hz: 550, duration: .22, gain: .12 }, go: { hz: 880, duration: .48, gain: .16 },
+    miss: { hz: 185, end: 95, duration: .34, gain: .16 }, tick: { hz: 1280, end: 920, duration: .085, gain: .1 },
+    thump: { hz: 106, end: 42, duration: .31, gain: .29 },
+  },
+}

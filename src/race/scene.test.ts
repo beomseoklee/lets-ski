@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { MOUNTAIN, VIEW } from './config'
+import { MOUNTAIN, TERRAIN, VIEW } from './config'
 import { generateCourse } from './course'
 import { landscape, skier } from './models'
 import { createRace, stepRace } from './race'
@@ -54,6 +54,39 @@ it('gives the player a red jacket and navy helmet and keeps rivals clear of both
     expect(distance(jacket, player.jacket)).toBeGreaterThan(.4)
     expect(distance(jacket, new T.Color(0xed180e))).toBeGreaterThan(.4)
   }
+})
+
+it('keeps tiered flank pines beyond solid trees and distant woods visible at the start', () => {
+  const course = generateCourse('beginner', 2)
+  const { slope, drawDistance } = landscape(new T.Scene(), course)
+  const forest = slope.getObjectByName('forest') as T.InstancedMesh
+  const woods = slope.getObjectByName('woods') as T.InstancedMesh
+  const edge = course.halfWidth + TERRAIN.forestGap + TERRAIN.forestDepth + TERRAIN.clearing
+  const base = new T.Matrix4(), tip = new T.Matrix4()
+  const colors = new Set<number>()
+  let near = 0, far = 0
+  expect(forest.count % 3).toBe(0)
+  for (let i = 0; i < forest.count; i += 3) {
+    forest.getMatrixAt(i, base)
+    forest.getMatrixAt(i + 2, tip)
+    const { x, z } = new T.Vector3().setFromMatrixPosition(base)
+    const offset = Math.abs(x - course.center(-z))
+    expect(offset - base.elements[0]).toBeGreaterThan(edge)
+    if (offset < (edge + MOUNTAIN.width) / 2) near++
+    else far++
+    const height = tip.elements[13] + tip.elements[5] / 2 - course.height(-z, x)
+    expect(height).toBeGreaterThanOrEqual(5)
+    expect(height).toBeLessThanOrEqual(11)
+    const color = new T.Color()
+    forest.getColorAt(i, color)
+    colors.add(color.getHex())
+  }
+  expect(far).toBeGreaterThan(near)
+  expect(colors.size).toBeGreaterThan(1)
+  const count = woods.count
+  drawDistance(0)
+  expect(woods.count).toBe(count)
+  expect(woods.material).toMatchObject({ type: 'MeshBasicMaterial', fog: false })
 })
 
 it.each([true, false])('builds landscape batches and simulated gates with art=%s', withArt => {
