@@ -1,6 +1,6 @@
 import { ABILITIES, FREE_SESSIONS_PER_RACE, getFreeSessionsLeft, getLevel, MAX_ABILITY, NO_FREE_SESSIONS_MESSAGE, previewTraining, train, TRAINING_OPTIONS, type TrainingOption } from '../skier'
 import type { ScreenContext } from './context'
-import { button, el, formatAbility, formatMoney } from './dom'
+import { artImage, button, el, formatAbility, formatMoney } from './dom'
 import './train.css'
 
 const tiers = ['Free practice', 'Coaching', 'Workshop', 'Camp']
@@ -26,14 +26,17 @@ function session(ctx: ScreenContext, option: TrainingOption) {
 
   const changes = ABILITIES.filter(key => delta[key] !== 0).map(key =>
     el('div', { class: 'delta-up', text: `${key.charAt(0).toUpperCase() + key.slice(1)} ${formatAbility(before[key])} to ${formatAbility(after[key])}` }))
-  const card = el('article', { class: 'panel train-card' },
+  const card = el('div', { class: 'train-details' },
     el('h4', { text: name }),
     ...(changes.length ? changes : [el('div', { text: 'No change' })]),
     el('div', { class: 'train-cost' }, `+${xp} XP`,
       el('span', { class: 'price', text: price ? formatMoney(price) : 'Free' })))
   if (reason) card.append(el('strong', { text: reason }))
   card.append(action)
-  return card
+  return el('article', { class: 'panel train-card' },
+    artImage(`training/${id}.jpg`, name, 'train-art', {
+      width: 768, height: 512, lazy: option.tier > 1,
+    }), card)
 }
 
 export function renderTrain(ctx: ScreenContext): HTMLElement {

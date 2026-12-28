@@ -21,7 +21,9 @@ function itemCard(ctx: ScreenContext, item: EquipmentItem) {
   const bonus = ABILITIES.filter(key => bonuses[key]).map(key =>
     `+${formatAbility(bonuses[key] ?? 0)} ${key}`).join(', ')
   const card = el('article', { class: worn ? 'panel buy-card is-worn' : 'panel buy-card' },
-    artImage(`equipment/${id}.png`, name, 'buy-art'),
+    artImage(`equipment/${id}.png`, name, 'buy-art', {
+      width: 512, height: 512, lazy: slot !== EQUIPMENT_SLOTS[0],
+    }),
     el('h4', { text: name }),
     el('div', { class: 'muted', text: bonus || 'No bonus' }),
     ...(changes.length ? changes : [el('div', { text: 'No change' })]),

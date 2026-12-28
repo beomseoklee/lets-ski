@@ -1,6 +1,6 @@
 import { getLevel, skierStore, type Skier } from '../skier'
 import type { Screen, ScreenContext } from './context'
-import { button, el, formatMoney } from './dom'
+import { artImage, button, el, formatMoney } from './dom'
 import { renderSelect } from './select'
 import { renderHome } from './home'
 import { renderTrain } from './train'
@@ -55,8 +55,18 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     money.textContent = formatMoney(skier.money)
   }
 
+  const title = el('h1', { text: "Let's Ski" })
+  let banner: HTMLElement | undefined
+
+  function showBanner() {
+    if (banner && header.firstChild === banner) return
+    banner ??= el('div', { class: 'hero' },
+      artImage('title.jpg', '', 'hero-art', { width: 1600, height: 900 }))
+    banner.append(title)
+    header.replaceChildren(banner)
+  }
+
   function render(key?: string) {
-    header.replaceChildren(el('h1', { text: "Let's Ski" }))
     if (active && screen !== 'select') {
       const nav = el('nav', { attrs: { 'aria-label': 'Game' } })
       for (const [target, label] of links) {
@@ -66,9 +76,10 @@ export function mountApp(root: HTMLElement, store = skierStore) {
         nav.append(link)
       }
       renderIdentity(active)
-      header.append(identity, nav)
+      header.replaceChildren(title, identity, nav)
       main.replaceChildren(screens[screen]({ skier: active, store, go, commit }))
     } else {
+      showBanner()
       main.replaceChildren(renderSelect(store, id => go('home', id), route, announce))
     }
     const restored = key && Array.from(root.querySelectorAll<HTMLElement>('[data-focus-key]'))
@@ -100,7 +111,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     } catch (error) {
       active = undefined
       screen = 'select'
-      header.replaceChildren(el('h1', { text: "Let's Ski" }))
+      showBanner()
       announce(error instanceof Error ? error.message : String(error))
       const retry = button('Try again', route)
       retry.dataset.focusKey = 'retry'

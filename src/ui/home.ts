@@ -52,8 +52,10 @@ export function renderHome({ skier, go }: ScreenContext): HTMLElement {
   const worn = el('ul', { class: 'worn' })
   for (const slot of EQUIPMENT_SLOTS) {
     const item = EQUIPMENT.find(entry => entry.id === skier.equipped[slot])!
-    worn.append(el('li', {}, artImage('equipment/' + item.id + '.png', slot, 'gear-art'), item.name))
+    worn.append(el('li', {}, artImage('equipment/' + item.id + '.png', slot, 'gear-art', { width: 512, height: 512 }), item.name))
   }
-  return el('section', {}, el('h2', { text: 'Home', attrs: { tabindex: '-1' } }), actions, progress,
+  return el('section', {}, el('h2', { text: 'Home', attrs: { tabindex: '-1' } }), actions,
+    el('div', { class: 'profile' },
+      artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }), progress),
     el('div', { class: 'grid' }, abilities, el('div', { class: 'panel' }, el('h3', { text: 'Worn gear' }), worn)))
 }

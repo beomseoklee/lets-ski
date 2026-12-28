@@ -88,8 +88,8 @@ nav .btn { flex: 1 0 auto }
 .actions > .btn { width: auto }
 .destinations { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem }
 .destinations .btn { padding-inline: .25rem; min-height: 4rem; font-size: clamp(1rem, 2vw, 1.25rem) }
-.progress { margin: 1rem 0; display: grid; gap: .6rem }
-progress { width: 100%; accent-color: var(--ink) }
+.progress { grid-template-columns: minmax(0, 1fr); margin: 1rem 0; display: grid; gap: .6rem }
+progress { min-width: 0; width: 100%; accent-color: var(--ink) }
 .ranks, .worn { list-style: none; margin: 0; padding: 0 }
 .progress h3, .ranks li, .slot > p:has(+ .actions) { text-transform: capitalize }
 .ranks li { background: var(--snow); padding: .35rem .7rem; border-radius: 1rem }
@@ -109,3 +109,57 @@ progress { width: 100%; accent-color: var(--ink) }
   color: var(--muted);
   border-radius: .5rem;
 }
+
+.hero {
+  position: relative;
+  width: 100%;
+  height: clamp(11rem, 36vw, 25rem);
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #ddecfa;
+}
+.hero-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 64%;
+}
+.hero h1 {
+  position: relative;
+  width: fit-content;
+  padding: .55em 1.5em 1em .5em;
+  font-size: clamp(1.85rem, 6vw, 4.5rem);
+  isolation: isolate;
+}
+.hero h1::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, #fffffff2, #ffffffc9 82%, transparent);
+  mask-image: linear-gradient(black 68%, transparent);
+}
+.profile {
+  display: grid;
+  grid-template-columns: clamp(4rem, 18vw, 10rem) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(.5rem, 2vw, 1.5rem);
+}
+.slot-player, .home-player {
+  display: grid;
+  place-items: center;
+  object-fit: contain;
+  height: auto;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+}
+.slot-player {
+  float: right;
+  width: 4rem;
+  margin-left: .5rem;
+}
+.slot .actions { clear: both }
+.gear-art { flex: none }
