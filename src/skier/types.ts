@@ -30,6 +30,7 @@ export interface Skier {
   money: number
   ownedEquipment: string[]
   equipped: Record<EquipmentSlot, string>
+  freeSessionsUsed: number
   appliedRaceIds: string[]
   createdAt: number
 }
@@ -42,7 +43,7 @@ export interface RaceResult {
 export interface Failure {
   ok: false
   code: 'unknown-item' | 'unknown-training' | 'already-owned' | 'not-owned'
-    | 'insufficient-money' | 'maxed' | 'invalid-result' | 'overflow'
+    | 'insufficient-money' | 'maxed' | 'no-free-sessions' | 'invalid-result' | 'overflow'
     | 'invalid-name' | 'slots-full' | 'not-found' | 'invalid-skier'
     | 'corrupt-save' | 'newer-version' | 'save-failed' | 'healthy-save'
   message: string

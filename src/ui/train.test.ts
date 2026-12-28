@@ -60,3 +60,30 @@ it('disables maxed sessions but allows camp if another ability can improve', () 
   expect(action('speed-1').closest('article')?.textContent).toContain('Already at maximum')
   expect(action('camp-4').disabled).toBe(false)
 })
+
+it('counts down shared practice and describes exhausted buttons once', () => {
+  const { action, screen } = setup()
+  const summary = () => screen.querySelector('h3 + p')!
+  expect(summary().textContent).toBe('3 of 3 free sessions left')
+  action('speed-1').click()
+  expect(summary().textContent).toBe('2 of 3 free sessions left')
+  action('turning-1').click()
+  expect(summary().textContent).toBe('1 of 3 free session left')
+  action('balance-1').click()
+  const message = 'No free sessions left. Finish a race to get them back.'
+  expect(summary().textContent).toBe(message)
+  expect(screen.textContent?.split(message)).toHaveLength(2)
+  for (const id of ['speed-1', 'turning-1', 'balance-1', 'stamina-1']) {
+    expect(action(id).disabled).toBe(true)
+    expect(action(id).getAttribute('aria-describedby')).toBe(summary().id)
+    expect(action(id).closest('article')?.textContent).toContain('None left')
+  }
+  expect(action('speed-2').disabled).toBe(false)
+})
+
+it('keeps the maximum warning when free practice runs out', () => {
+  const { action } = setup({
+    freeSessionsUsed: 3, baseAbilities: { speed: 100, turning: 10, balance: 10, stamina: 10 },
+  })
+  expect(action('speed-1').closest('article')?.textContent).toContain('Already at maximum')
+})

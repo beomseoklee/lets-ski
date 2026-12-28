@@ -51,6 +51,14 @@ through `SKIER_CLASSES` in order of rank. Omit it for runs without an unlock.
   targeted ability and awards 1 XP per session. Training fails when all targeted
   base abilities are maxed. Training and race rewards round each stored base
   ability to two decimal places after applying gains and level bonuses.
+- `Skier.freeSessionsUsed` starts at zero. Each successful zero-price session
+  adds one, shared across all abilities. Paid sessions and failed attempts
+  leave it unchanged. `getFreeSessionsLeft(skier)` subtracts usage from
+  `FREE_SESSIONS_PER_RACE` (3 in `config.ts`) and returns at least zero.
+  Exhausted free practice fails with `no-free-sessions` unless the targets
+  are already `maxed`, which takes priority. Each newly applied race ID
+  resets usage to zero, even with no money or XP. Duplicate and rejected
+  results leave usage unchanged.
 - `buyEquipment(skier, itemId)` buys and equips an unowned item.
   `equip(skier, itemId)` switches to an owned item for free.
 - `previewEquipment(skier, itemId)` and `previewTraining(skier, trainingId)`
@@ -78,8 +86,15 @@ tier 1 at creation.
 
 `skierStore` accesses window.localStorage lazily. For another backend use
 `createSkierStore(storageOrGetter)`. The key `STORAGE_KEY` contains
-`{ version: 1, skiers: [...] }`. Creation timestamps are Unix milliseconds.
+`{ version: 2, skiers: [...] }`. Creation timestamps are Unix milliseconds.
 Every failure includes `ok: false`, a code and a user-readable message.
+
+Version 2 requires a nonnegative safe integer `freeSessionsUsed`. Missing
+or invalid counts mark an entry as damaged. Counts above the current limit
+remain valid so the limit can be lowered. Reading version 1 migrates valid
+skiers in memory with zero usage and preserves every other field. Reads
+never write. The next ordinary write saves all migrated entries in version 2
+and preserves the original text of any remaining damaged entries.
 
 - `list()` returns `{ ok: true, skiers, damaged }`. Each damaged entry reports
   its original zero-based index, optional name and reason. It occupies one of

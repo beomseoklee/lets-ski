@@ -67,7 +67,11 @@ it('offers free and paid training and includes leveling in previews', () => {
 
 it('adds exactly two speed points after ten free sessions without leveling up', () => {
   let skier = s
-  for (let i = 0; i < 10; i++) skier = success(api.train(skier, 'speed-1')).skier
+  for (let i = 0; i < 10; i++) {
+    if (!api.getFreeSessionsLeft(skier))
+      skier = success(api.applyRaceResult(skier, { raceId: String(i), xp: 0, prizeMoney: 0 })).skier
+    skier = success(api.train(skier, 'speed-1')).skier
+  }
   expect(skier.xp).toBe(10)
   expect(api.getLevelProgress(skier).level).toBe(api.getLevelProgress(s).level)
   expect(skier.baseAbilities.speed).toBe(s.baseAbilities.speed + 2)
@@ -111,4 +115,24 @@ it('rejects invalid results and addition overflow', () => {
   expect(api.applyRaceResult(rich, race).ok).toBe(false)
   expect(api.applyRaceResult(s, { ...race, prizeMoney: Number.MAX_SAFE_INTEGER }).ok).toBe(false)
   expect(api.train(rich, 'speed-1').ok).toBe(false)
+})
+
+it('shares three free sessions across abilities and leaves paid practice available', () => {
+  expect(s.freeSessionsUsed).toBe(0)
+  let skier = success(api.train(s, 'speed-2')).skier
+  expect(api.getFreeSessionsLeft(skier)).toBe(3)
+  for (const id of ['speed-1', 'balance-1', 'turning-1'])
+    skier = success(api.train(skier, id)).skier
+  const before = structuredClone(skier)
+  expect(api.train(skier, 'stamina-1')).toMatchObject({ ok: false, code: 'no-free-sessions' })
+  expect(skier).toEqual(before)
+  expect(success(api.train(skier, 'speed-2')).skier.freeSessionsUsed).toBe(3)
+})
+
+it('checks maxed abilities first without consuming practice', () => {
+  for (const freeSessionsUsed of [0, 3]) {
+    const skier = { ...s, freeSessionsUsed, baseAbilities: { ...s.baseAbilities, speed: 100 } }
+    expect(api.train(skier, 'speed-1')).toMatchObject({ code: 'maxed' })
+    expect(skier.freeSessionsUsed).toBe(freeSessionsUsed)
+  }
 })

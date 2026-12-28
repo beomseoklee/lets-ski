@@ -1,4 +1,4 @@
-import { ABILITIES, getLevel, MAX_ABILITY, previewTraining, train, TRAINING_OPTIONS, type TrainingOption } from '../skier'
+import { ABILITIES, FREE_SESSIONS_PER_RACE, getFreeSessionsLeft, getLevel, MAX_ABILITY, NO_FREE_SESSIONS_MESSAGE, previewTraining, train, TRAINING_OPTIONS, type TrainingOption } from '../skier'
 import type { ScreenContext } from './context'
 import { button, el, formatAbility, formatMoney } from './dom'
 import './train.css'
@@ -10,7 +10,9 @@ function session(ctx: ScreenContext, option: TrainingOption) {
   const { id, name, gains, price, xp } = option
   const { before, after, delta } = previewTraining(skier, id)
   const maxed = ABILITIES.every(key => !gains[key] || skier.baseAbilities[key] >= MAX_ABILITY)
+  const exhausted = price === 0 && getFreeSessionsLeft(skier) === 0
   const reason = maxed ? 'Already at maximum'
+    : exhausted ? 'None left'
     : price > skier.money ? `Need ${formatMoney(price - skier.money)} more` : ''
 
   const action = button('Train', () => {
@@ -19,6 +21,7 @@ function session(ctx: ScreenContext, option: TrainingOption) {
     const promotion = level > getLevel(skier) ? ` You reached level ${level}!` : ''
     ctx.commit(result, `${name} complete. +${xp} XP.${promotion}`)
   }, { class: 'btn-primary', disabled: !!reason, ariaLabel: `Train — ${name}` })
+  if (exhausted) action.setAttribute('aria-describedby', 'free-sessions')
   action.dataset.focusKey = `train-${id}`
 
   const changes = ABILITIES.filter(key => delta[key] !== 0).map(key =>
@@ -34,12 +37,16 @@ function session(ctx: ScreenContext, option: TrainingOption) {
 }
 
 export function renderTrain(ctx: ScreenContext): HTMLElement {
+  const left = getFreeSessionsLeft(ctx.skier)
+  const summary = left === 0 ? NO_FREE_SESSIONS_MESSAGE
+    : `${left} of ${FREE_SESSIONS_PER_RACE} free session${left === 1 ? '' : 's'} left`
   return el('section', { class: 'training' },
     el('h2', { text: 'Train', attrs: { tabindex: '-1' } }),
     el('p', { class: 'price', text: `Available ${formatMoney(ctx.skier.money)}` }),
     el('p', { class: 'muted', text: 'Paid sessions give bigger gains and more XP. Camp trains all four abilities.' }),
     ...tiers.map((name, index) => el('section', {},
       el('h3', { text: name }),
+      ...(index === 0 ? [el('p', { attrs: { id: 'free-sessions' }, text: summary })] : []),
       el('div', { class: 'grid train-options' },
         ...TRAINING_OPTIONS.filter(option => option.tier === index + 1).map(option => session(ctx, option))))))
 }

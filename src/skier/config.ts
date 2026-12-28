@@ -3,6 +3,8 @@ import { ABILITIES, EQUIPMENT_SLOTS, type Ability, type EquipmentItem, type Equi
 // All balance values are first guesses and tunable.
 export const MAX_SKIERS = 5
 export const MAX_NAME_LENGTH = 20
+// Shared by all zero-price options between completed races.
+export const FREE_SESSIONS_PER_RACE = 3
 export const START_MONEY = 500
 export const START_ABILITY = 10
 export const MAX_ABILITY = 100

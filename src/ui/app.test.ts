@@ -125,7 +125,7 @@ it('keeps failed edits intact and restores focus after successful edits', () => 
   expect(document.activeElement).toBe(root.querySelector('h2'))
 })
 
-it.each(['broken', '{"version":2}'])('backs up %s only after confirmation', raw => {
+it.each(['broken', '{"version":3}'])('backs up %s only after confirmation', raw => {
   localStorage.setItem(STORAGE_KEY, raw)
   reload()
   control('reset').click()
