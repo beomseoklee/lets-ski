@@ -99,6 +99,22 @@ function parse(raw: string | null): Result<Snapshot> {
 }
 
 export function createSkierStore(storage: Storage | (() => Storage)) {
+  const listeners = new Set<(skier: Skier) => void>()
+
+  function subscribe(listener: (skier: Skier) => void): () => void {
+    const callback = (skier: Skier) => listener(skier)
+    listeners.add(callback)
+    return () => { listeners.delete(callback) }
+  }
+
+  function notify(skier: Skier) {
+    for (const listener of [...listeners]) {
+      if (!listeners.has(listener)) continue
+      try { listener(skier) }
+      catch (error) { console.error('Skier listener failed', error) }
+    }
+  }
+
   function access<T>(fn: (store: Storage, raw: string | null) => Result<T>): Result<T> {
     try {
       const store = typeof storage === 'function' ? storage() : storage
@@ -135,8 +151,11 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
         const retained = new Set(result.skier.appliedRaceIds)
         if (current.appliedRaceIds.some(id => !retained.has(id)))
           return fail('invalid-skier', 'Race history is missing. Reload the latest skier before saving.')
-        state.entries[state.indices.get(id)!] = JSON.stringify(result.skier)
+        const serialized = JSON.stringify(result.skier)
+        if (serialized === JSON.stringify(current)) return result
+        state.entries[state.indices.get(id)!] = serialized
         write(store, state.entries)
+        notify(result.skier)
       }
       return result
     })
@@ -175,6 +194,7 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
       write(store, [])
       return { ok: true, backupKey }
     }),
+    subscribe,
     update,
     recordRaceResult: (id: string, result: RaceResult) => update(id, skier => applyRaceResult(skier, result)),
   }
