@@ -32,6 +32,8 @@ through `SKIER_CLASSES` in order of rank. Omit it for runs without an unlock.
 
 ## Rules
 
+New skiers start with $0, three free sessions and 10 points in each ability.
+
 - `getBaseAbilities(skier)`, `getEquipmentBonuses(skier)` and
   `getEffectiveAbilities(skier)` return full records keyed by `ABILITIES`.
   Effective values cap the sum at 100.
@@ -39,7 +41,8 @@ through `SKIER_CLASSES` in order of rank. Omit it for runs without an unlock.
   use linear interpolation over 0–100. Turning sets `turnResponse` (1–4 per
   second, steering convergence rate), balance sets `stability` (0.1–0.8 fraction
   of disturbance canceled), speed sets `topSpeed` (12–35 m/s), and stamina sets
-  `staminaDrain` (5–1 stamina points per second).
+  `staminaDrain` (5–1 stamina points per second). The profile also includes `strength`
+  as a fraction from 0 to 1 (effective strength divided by `MAX_ABILITY`).
 - `xpForLevel(L)` is `100 * L * (L - 1) / 2` for levels 1 through
   `MAX_LEVEL` (50). `levelForXp(xp)` and `getLevel(skier)` return the highest
   threshold reached. Each level adds 0.5 to every base ability up to 100.
@@ -47,7 +50,8 @@ through `SKIER_CLASSES` in order of rank. Omit it for runs without an unlock.
   earned within this level and total XP required for the next. Both are zero
   at the cap. Lifetime XP continues to accumulate.
 - `train(skier, trainingId)` uses `TRAINING_OPTIONS`. Each ability has tiers
-  1–3, plus a shared `camp-4`. Free practice (e.g. `speed-1`) adds 0.2 to the
+  1–3 (including `strength-1` through `strength-3`). The shared `camp-4`
+  adds 6 to all five abilities before level bonuses. Free practice (e.g. `speed-1`) adds 0.2 to the
   targeted ability and awards 1 XP per session. Training fails when all targeted
   base abilities are maxed. Training and race rewards round each stored base
   ability to two decimal places after applying gains and level bonuses.
@@ -72,7 +76,8 @@ through `SKIER_CLASSES` in order of rank. Omit it for runs without an unlock.
 
 Never rename these `EQUIPMENT` IDs. Saves and art paths
 `public/art/equipment/<id>.png` depend on them. Every skier owns and wears
-tier 1 at creation.
+tier 1 at creation. Poles grant equal bonuses to stamina and strength
+(0, 3, 6 or 10 points each by tier).
 
 | Slot | Starter | Sport | Pro | Elite |
 | --- | --- | --- | --- | --- |
@@ -86,15 +91,21 @@ tier 1 at creation.
 
 `skierStore` accesses window.localStorage lazily. For another backend use
 `createSkierStore(storageOrGetter)`. The key `STORAGE_KEY` contains
-`{ version: 2, skiers: [...] }`. Creation timestamps are Unix milliseconds.
+`{ version: 3, skiers: [...] }`. Creation timestamps are Unix milliseconds.
 Every failure includes `ok: false`, a code and a user-readable message.
 
-Version 2 requires a nonnegative safe integer `freeSessionsUsed`. Missing
-or invalid counts mark an entry as damaged. Counts above the current limit
-remain valid so the limit can be lowered. Reading version 1 migrates valid
-skiers in memory with zero usage and preserves every other field. Reads
-never write. The next ordinary write saves all migrated entries in version 2
-and preserves the original text of any remaining damaged entries.
+Versions 1 and 2 require exactly speed, turning, balance and stamina.
+Version 3 also requires strength. Versions 2 and 3 require a nonnegative
+safe integer `freeSessionsUsed`. Counts above the current limit remain valid.
+Reads migrate valid older skiers in memory, adding `START_ABILITY` strength
+and setting usage to zero for version 1. All other fields stay unchanged.
+
+Reads never write. Before the first change to a legacy save, the store backs
+up the exact original text. If backup fails, the operation returns `save-failed`
+and leaves the save untouched. Ordinary version 3 edits skip this backup.
+Damaged entries retain their original text. Optional `legacyDamage` indices
+keep previously invalid entries that would pass version 3 validation marked
+as damaged, even after other entries are removed.
 
 - `list()` returns `{ ok: true, skiers, damaged }`. Each damaged entry reports
   its original zero-based index, optional name and reason. It occupies one of

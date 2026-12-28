@@ -23,14 +23,14 @@ function simulate(course: Course, h: Handling, driver: Driver, start = initialSt
   return { time: a.finishTime, peak, speed: speed / ticks, air, hits, missed: a.missed, flying }
 }
 
-const handling = (n: number) => getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n }))
+const handling = (n: number) => getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
 const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length
 const seeds = Array.from({ length: 32 }, (_, i) => i)
 
 it.each(SKIER_CLASSES)('checks starter performance and upgrades on %s', level => {
   const results = seeds.map(seed => {
     const { course, racers } = createRace({ skierClass: level, seed, playerName: 'Ada',
-      playerProfile: getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10 }) })
+      playerProfile: getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10, strength: 10 }) })
     const player = racers[0]!
     const driver = createDriver('beginner', course, seed + 1000)
     const low = simulate(course, player.handling, driver, player.state).time

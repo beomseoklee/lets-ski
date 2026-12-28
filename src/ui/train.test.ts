@@ -34,15 +34,15 @@ function setup(overrides: Partial<Skier> = {}) {
 }
 
 it('persists free and paid sessions and refreshes previews and prices', () => {
-  const { action, reload, screen } = setup()
-  expect(screen.textContent).toContain('Available $500')
+  const { action, reload, screen } = setup({ money: 300 })
+  expect(screen.textContent).toContain('Available $300')
   action('turning-1').click()
-  expect(reload()).toMatchObject({ money: 500, xp: 1, baseAbilities: { turning: 10.2 } })
+  expect(reload()).toMatchObject({ money: 300, xp: 1, baseAbilities: { turning: 10.2 } })
   expect(action('turning-2').closest('article')?.textContent).toContain('Turning 10.2 to 12.2')
   action('turning-2').click()
-  expect(reload()).toMatchObject({ money: 350, xp: 16, baseAbilities: { turning: 12.2 } })
+  expect(reload()).toMatchObject({ money: 150, xp: 16, baseAbilities: { turning: 12.2 } })
   expect(action('speed-3').disabled).toBe(true)
-  expect(action('speed-3').closest('article')?.textContent).toContain('Need $100 more')
+  expect(action('speed-3').closest('article')?.textContent).toContain('Need $300 more')
 })
 
 it('previews level bonuses and announces the new level', () => {
@@ -54,7 +54,7 @@ it('previews level bonuses and announces the new level', () => {
 
 it('disables maxed sessions but allows camp if another ability can improve', () => {
   const { action } = setup({
-    money: 2000, baseAbilities: { speed: 100, turning: 90, balance: 100, stamina: 100 },
+    money: 2000, baseAbilities: { speed: 100, turning: 90, balance: 100, stamina: 100, strength: 100 },
   })
   expect(action('speed-1').disabled).toBe(true)
   expect(action('speed-1').closest('article')?.textContent).toContain('Already at maximum')
@@ -62,7 +62,7 @@ it('disables maxed sessions but allows camp if another ability can improve', () 
 })
 
 it('counts down shared practice and describes exhausted buttons once', () => {
-  const { action, screen } = setup()
+  const { action, screen } = setup({ money: 300 })
   const summary = () => screen.querySelector('h3 + p')!
   expect(summary().textContent).toBe('3 of 3 free sessions left')
   action('speed-1').click()
@@ -73,7 +73,7 @@ it('counts down shared practice and describes exhausted buttons once', () => {
   const message = 'No free sessions left. Finish a race to get them back.'
   expect(summary().textContent).toBe(message)
   expect(screen.textContent?.split(message)).toHaveLength(2)
-  for (const id of ['speed-1', 'turning-1', 'balance-1', 'stamina-1']) {
+  for (const id of ['speed-1', 'turning-1', 'balance-1', 'stamina-1', 'strength-1']) {
     expect(action(id).disabled).toBe(true)
     expect(action(id).getAttribute('aria-describedby')).toBe(summary().id)
     expect(action(id).closest('article')?.textContent).toContain('None left')
@@ -83,7 +83,7 @@ it('counts down shared practice and describes exhausted buttons once', () => {
 
 it('keeps the maximum warning when free practice runs out', () => {
   const { action } = setup({
-    freeSessionsUsed: 3, baseAbilities: { speed: 100, turning: 10, balance: 10, stamina: 10 },
+    freeSessionsUsed: 3, baseAbilities: { speed: 100, turning: 10, balance: 10, stamina: 10, strength: 10 },
   })
   expect(action('speed-1').closest('article')?.textContent).toContain('Already at maximum')
 })

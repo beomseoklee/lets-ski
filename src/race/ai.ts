@@ -20,7 +20,7 @@ export function createOpponents(level: SkierClass, course: Course, seed: number)
   const [low, high] = CLASSES[level].ability
   const roll = () => low + (high - low) * random()
   return Array.from({ length: OPPONENTS }, (_, i) => {
-    const profile = getControlProfile({ speed: roll(), balance: roll(), turning: roll(), stamina: roll() })
+    const profile = getControlProfile({ speed: roll(), balance: roll(), turning: roll(), stamina: roll(), strength: roll() })
     const name = names.splice(Math.floor(random() * names.length), 1)[0]!
     return {
       id: i + 1, name, state: initialState(), handling: getHandling(profile),

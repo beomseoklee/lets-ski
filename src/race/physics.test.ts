@@ -9,7 +9,7 @@ function plane(pitch: number) {
     gates: [], obstacles: [], ice: [], height, surface: (s: number) => ({ y: height(s), ds, dx: 0 }) }
 }
 const course = plane(18)
-const h = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10 }))
+const h = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10, strength: 10 }))
 const idle = { steer: 0, tuck: false, brake: false }
 const vs = h.maxSpeed * Math.cos(Math.PI / 10)
 const moving = { ...initialState(), speed: h.maxSpeed, vs, vy: course.height(vs) }
@@ -76,7 +76,7 @@ it.each(SKIER_CLASSES)('finishes sooner by taking gates than skiing straight on 
   // Isolate gate choice from any accidental collisions or trips into deep snow.
   const track = { ...generateCourse(level, 19), obstacles: [], ice: [], halfWidth: 30 }
   const driver = createDriver('master', track, 1)
-  const ability = getHandling(getControlProfile({ speed: 60, balance: 60, turning: 60, stamina: 60 }))
+  const ability = getHandling(getControlProfile({ speed: 60, balance: 60, turning: 60, stamina: 60, strength: 60 }))
   function run(straight: boolean) {
     let state = initialState()
     while (state.finishTime === null && state.elapsed < TIME_LIMIT) {

@@ -46,7 +46,7 @@ export function renderTrain(ctx: ScreenContext): HTMLElement {
   return el('section', { class: 'training' },
     el('h2', { text: 'Train', attrs: { tabindex: '-1' } }),
     el('p', { class: 'price', text: `Available ${formatMoney(ctx.skier.money)}` }),
-    el('p', { class: 'muted', text: 'Paid sessions give bigger gains and more XP. Camp trains all four abilities.' }),
+    el('p', { class: 'muted', text: 'Paid sessions give bigger gains and more XP. Camp trains all five abilities.' }),
     ...tiers.map((name, index) => el('section', {},
       el('h3', { text: name }),
       ...(index === 0 ? [el('p', { attrs: { id: 'free-sessions' }, text: summary })] : []),

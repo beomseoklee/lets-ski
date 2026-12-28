@@ -2,6 +2,11 @@
 
 A single-player, offline ski game for the browser. Create up to five skiers, train them and buy gear. The game makes no network calls and uses no CDN.
 
+New skiers start with $0, starter gear and three free practice sessions.
+Use **Train** to improve speed, turning, balance, stamina or strength.
+Finish a race in **Compete** to refill free practice and earn prize money.
+Even at $10 per finish, fifteen races pay for your first coaching session.
+
 ## How to race
 
 Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear orange and a gold helmet. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.

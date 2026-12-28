@@ -11,6 +11,9 @@ their transparent edges cleaned. `docs/art-samples/contact-sheet.jpg` shows the 
 | `skiers/rival-<class>.png` | Computer rival for `beginner`, `intermediate`, `advanced`, `expert`, `master` | 512x768 | yes |
 | `equipment/<id>.png` | Shop and worn gear, `skis`, `boots`, `poles`, `suit`, `helmet`, each `-1` to `-4` | 512x512 | yes |
 | `training/<id>.jpg` | Training cards, `speed`, `turning`, `balance`, `stamina`, each `-1` to `-3`, and `camp-4` | 768x512 | no |
+| `training/strength-1.jpg` | Strength practice, squats in the snow by a cabin | 768x512 | no |
+| `training/strength-2.jpg` | Strength coaching, barbell in a small mountain gym | 768x512 | no |
+| `training/strength-3.jpg` | Strength workshop, pushing a weighted sled at a training center | 768x512 | no |
 | `race/snow.jpg` | Repeating piste texture | 1024x1024 | no |
 | `race/ice.jpg` | Repeating ice patch texture | 1024x1024 | no |
 | `race/rock.jpg` | Repeating rock texture | 1024x1024 | no |
@@ -35,3 +38,4 @@ their transparent edges cleaned. `docs/art-samples/contact-sheet.jpg` shows the 
   overcast snow, master dusk with aurora.
 - Tier colors: starter grey and faded blue, sport blue and white, pro red and navy, elite black and gold.
 - The scenes shown for each training.
+- The strength ids and scenes, made before strength existed in the code. They follow the other abilities.

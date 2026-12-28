@@ -88,6 +88,8 @@ it('reloads deep links, reads fresh data on navigation and rejects missing IDs',
 
 it('preserves scroll when a purchase removes the button and starts navigation at the top', () => {
   create('Kim')
+  const id = location.hash.split('/')[2]!
+  expect(store.recordRaceResult(id, { raceId: 'win', prizeMoney: 450, xp: 0 }).ok).toBe(true)
   control('nav-buy').click()
   const buy = control('equipment-skis-2')
   buy.focus()
@@ -105,6 +107,8 @@ it('preserves scroll when a purchase removes the button and starts navigation at
 
 it('keeps failed edits intact and restores focus after successful edits', () => {
   create('Kim')
+  const id = location.hash.split('/')[2]!
+  expect(store.recordRaceResult(id, { raceId: 'win', prizeMoney: 450, xp: 0 }).ok).toBe(true)
   control('nav-train').click()
   const key = 'train-speed-2'
   const original = control(key)
@@ -113,19 +117,19 @@ it('keeps failed edits intact and restores focus after successful edits', () => 
   original.click()
   expect(root.querySelector('[role=status]')?.textContent).toContain('Cannot access')
   expect(control(key)).toBe(original)
-  expect(root.querySelector('header')?.textContent).toContain('$500')
+  expect(root.querySelector('header')?.textContent).toContain('$450')
   write.mockRestore()
   original.click()
   expect(document.activeElement).toBe(control(key))
   expect(control(key)).not.toBe(original)
-  expect(root.querySelector('header')?.textContent).toContain('$350')
+  expect(root.querySelector('header')?.textContent).toContain('$300')
   control(key).click()
   control(key).click()
   expect(control(key).disabled).toBe(true)
   expect(document.activeElement).toBe(root.querySelector('h2'))
 })
 
-it.each(['broken', '{"version":3}'])('backs up %s only after confirmation', raw => {
+it.each(['broken', '{"version":4}'])('backs up %s only after confirmation', raw => {
   localStorage.setItem(STORAGE_KEY, raw)
   reload()
   control('reset').click()
@@ -173,12 +177,12 @@ it('refreshes only the active identity while compete stays mounted', () => {
   const identity = root.querySelector('.identity')!
   const price = identity.querySelector('.price')!
   expect(identity.textContent).toContain('Level 1')
-  expect(price.textContent).toBe('$500')
+  expect(price.textContent).toBe('$0')
   const race = { raceId: 'run', xp: 100, prizeMoney: 200 }
   vi.mocked(window.scrollTo).mockClear()
   expect(store.recordRaceResult(id, race)).toMatchObject({ applied: true })
   expect(identity.textContent).toContain('Level 2')
-  expect(price.textContent).toBe('$700')
+  expect(price.textContent).toBe('$200')
   const header = root.querySelector('header')!
   const observer = new MutationObserver(() => {})
   observer.observe(header, { subtree: true, childList: true, characterData: true })
@@ -275,9 +279,40 @@ it('reserves shop and training art and defers later groups', () => {
   checkFallback(root.querySelector('.train-art')!)
 })
 
-it('has art files for every equipment item and training option', () => {
+it('has equipment and training art or a named strength placeholder', () => {
   const files = import.meta.glob(['/public/art/equipment/*.png', '/public/art/training/*.jpg'],
     { eager: true, query: '?url' })
   for (const { id } of EQUIPMENT) expect(files).toHaveProperty([`/public/art/equipment/${id}.png`])
-  for (const { id } of TRAINING_OPTIONS) expect(files).toHaveProperty([`/public/art/training/${id}.jpg`])
+  create('Sam')
+  control('home-train').click()
+  for (const { id, name } of TRAINING_OPTIONS) {
+    const file = `/public/art/training/${id}.jpg`
+    if (id.startsWith('strength-') && !(file in files)) {
+      const card = control('train-' + id).closest('article')!
+      checkFallback(card.querySelector('img')!)
+      expect(card.querySelector('.train-art')?.textContent).toBe(name)
+    } else expect(files).toHaveProperty([file])
+  }
+})
+
+it('guides a new skier from free training to racing and shows full shortfalls', () => {
+  create('Sam')
+  expect(root.textContent).toContain('strength · 10')
+  expect(root.textContent).toContain('Try free practice')
+  expect(control('home-compete').classList.contains('btn-primary')).toBe(true)
+  control('home-train').click()
+  expect(root.textContent).toContain('Available $0')
+  expect(root.querySelector('.train-options')?.children).toHaveLength(5)
+  expect(control('train-strength-2').disabled).toBe(true)
+  expect(control('train-strength-2').closest('article')?.textContent).toContain('Need $150 more')
+  for (let i = 0; i < 3; i++) control('train-strength-1').click()
+  control('nav-home').click()
+  expect(root.textContent).toContain('strength · 10.6')
+  expect(root.textContent).toContain('Finish a race in Compete')
+  control('home-buy').click()
+  expect(root.textContent).toContain('Available $0')
+  const poles = control('equipment-poles-2').closest('article')!
+  expect(poles.textContent).toContain('Need $400 more')
+  expect(poles.textContent).toContain('Strength 10.6 to 13.6')
+  expect(poles.textContent).toContain('Stamina 10 to 13')
 })

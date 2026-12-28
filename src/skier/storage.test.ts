@@ -64,14 +64,14 @@ it('rejects invalid skier fields and detects duplicate IDs', () => {
     { baseAbilities: { ...a.baseAbilities, speed: 101 } },
   ]) expect(store.save({ ...a, ...patch } as typeof a).ok).toBe(false)
   expect(raw()).toBe(saved)
-  put(JSON.stringify({ version: 1, skiers: [a, a] }))
+  put(JSON.stringify({ version: 3, skiers: [a, a] }))
   expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0 }, { index: 1 }] })
 })
 
-it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":3,"skiers":[]}',
+it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":4,"skiers":[]}',
   '{"version":1,"skiers":[1,2,3,4,5,6]}'])('protects %s until explicit backup and reset', value => {
   put(value)
-  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":3') ? 'newer-version' : 'corrupt-save' })
+  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":4') ? 'newer-version' : 'corrupt-save' })
   expect(store.create('A').ok).toBe(false)
   expect(store.delete('A').ok).toBe(false)
   expect(raw()).toBe(value)
@@ -130,33 +130,79 @@ it('restores practice only for a newly applied race, even with zero rewards', ()
   }
 })
 
-it('migrates every valid v1 skier on the next write and preserves damaged text', () => {
-  const a = {
-    id: 'a', name: 'Ada', createdAt: 42, money: 765, xp: 143, unlockedClass: 'advanced',
-    baseAbilities: { speed: 18.2, turning: 21, balance: 15, stamina: 11 },
-    appliedRaceIds: ['first', 'second'],
-    ownedEquipment: ['skis-1', 'boots-1', 'poles-1', 'suit-1', 'helmet-1', 'skis-2'],
-    equipped: { skis: 'skis-2', boots: 'boots-1', poles: 'poles-1', suit: 'suit-1', helmet: 'helmet-1' },
-  }
-  const b = { ...a, id: 'b', name: 'Bea' }
-  const bad = '{ "name": "Lost", "xp": 9007199254740993 }'
-  const original = `{"version":1,"skiers":[${JSON.stringify(a)},${bad},${JSON.stringify(b)}]}`
+const v1 = `{ "version":1, "skiers":[
+  {"id":"a","name":"Ada","createdAt":42,"money":765,"xp":143,"unlockedClass":"advanced",
+   "baseAbilities":{"speed":18.2,"turning":21,"balance":15,"stamina":11},"appliedRaceIds":["first","second"],
+   "ownedEquipment":["skis-1","boots-1","poles-1","suit-1","helmet-1","skis-2"],
+   "equipped":{"skis":"skis-2","boots":"boots-1","poles":"poles-1","suit":"suit-1","helmet":"helmet-1"}},
+  { "name": "Lost", "xp": 9007199254740993 },
+  {"id":"b","name":"Bea","createdAt":73,"money":30,"xp":12,"unlockedClass":"beginner",
+   "baseAbilities":{"speed":11,"turning":13,"balance":12,"stamina":10},"appliedRaceIds":["last"],
+   "ownedEquipment":["skis-1","boots-1","poles-1","suit-1","helmet-1"],
+   "equipped":{"skis":"skis-1","boots":"boots-1","poles":"poles-1","suit":"suit-1","helmet":"helmet-1"}}
+]} `
+
+const v2 = `{"version":2,"skiers":[
+  {"id":"a","name":"Al","createdAt":123,"money":65,"xp":111,"unlockedClass":"intermediate","freeSessionsUsed":2,
+   "baseAbilities":{"speed":17.2,"turning":11,"balance":14,"stamina":13},"appliedRaceIds":["x","y"],
+   "ownedEquipment":["skis-1","boots-1","poles-1","suit-1","helmet-1","poles-3"],
+   "equipped":{"skis":"skis-1","boots":"boots-1","poles":"poles-3","suit":"suit-1","helmet":"helmet-1"}},
+  { "id":"lost", "name":"Lost","createdAt":6,"money":0,"xp":0,"unlockedClass":"beginner","freeSessionsUsed":1,
+   "baseAbilities":{"speed":11,"turning":13,"balance":12,"stamina":10,"strength":55},"appliedRaceIds":[],
+   "ownedEquipment":["skis-1","boots-1","poles-1","suit-1","helmet-1"],
+   "equipped":{"skis":"skis-1","boots":"boots-1","poles":"poles-1","suit":"suit-1","helmet":"helmet-1"} },
+  {"id":"b","name":"Bo","createdAt":78,"money":8,"xp":5,"unlockedClass":"beginner","freeSessionsUsed":3,
+   "baseAbilities":{"speed":11,"turning":13,"balance":12,"stamina":10},"appliedRaceIds":[],
+   "ownedEquipment":["skis-1","boots-1","poles-1","suit-1","helmet-1"],
+   "equipped":{"skis":"skis-1","boots":"boots-1","poles":"poles-1","suit":"suit-1","helmet":"helmet-1"}}
+]}`
+
+it.each([v1, v2])('upgrades both skiers once, preserving damaged text (fixture %#)', original => {
   put(original)
   const writes = vi.spyOn(Storage.prototype, 'setItem')
-  const loaded = unwrap(store.get('a'))
-  expect(loaded).toEqual({ ...a, freeSessionsUsed: 0 })
-  expect(getFreeSessionsLeft(loaded)).toBe(3)
+  const rows = JSON.parse(original).skiers
+  const expected = [rows[0], rows[2]].map(row => ({
+    ...row, freeSessionsUsed: row.freeSessionsUsed ?? 0, baseAbilities: { ...row.baseAbilities, strength: 10 },
+  }))
+  const bad = original.slice(original.indexOf('{ ', 1), original.indexOf(',\n  {"id":"b"'))
+  expect(store.list()).toMatchObject({ skiers: expected, damaged: [{ index: 1, name: 'Lost' }] })
+  for (const skier of expected) expect(unwrap(store.get(skier.id))).toEqual(skier)
   expect(writes).not.toHaveBeenCalled()
   expect(raw()).toBe(original)
-  const updated = unwrap(store.update('a', s => train(s, 'speed-1')))
+  const added = unwrap(store.create('Cam'))
+  expect(writes.mock.calls).toEqual([[expect.stringContaining(STORAGE_KEY + '.backup.'), original], [STORAGE_KEY, raw()]])
+  expect(localStorage.getItem(writes.mock.calls[0]![0])).toBe(original)
+  const saved = JSON.parse(raw()!)
+  expect(saved.version).toBe(3)
+  expect(saved.skiers).toEqual([expected[0], rows[1], expected[1], added])
   expect(raw()).toContain(bad)
-  expect(JSON.parse(raw()!)).toEqual({
-    version: 2, skiers: [updated, JSON.parse(bad), { ...b, freeSessionsUsed: 0 }],
-  })
+  expect(store.delete('a').ok).toBe(true)
+  expect(raw()).toContain(bad)
+  expect(store.list()).toMatchObject({ skiers: [expected[1], added], damaged: [{ index: 0 }] })
+  expect(localStorage.length).toBe(2)
+  expect(writes).toHaveBeenCalledTimes(3)
+  const removed = store.removeDamaged(0)
+  if (!removed.ok || !removed.backupKey) throw Error('Missing entry backup')
+  expect(localStorage.getItem(removed.backupKey)).toBe(bad)
+  expect(store.list()).toEqual({ ok: true, skiers: [expected[1], added], damaged: [] })
+})
+
+it.each([v1, v2])('leaves the original untouched if migration backup fails (fixture %#)', original => {
+  put(original)
+  const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('quota') })
+  expect(store.update('a', skier => train(skier, 'strength-1'))).toMatchObject({ code: 'save-failed' })
+  expect(writes.mock.calls).toEqual([[expect.stringContaining(STORAGE_KEY + '.backup.'), original]])
+  expect(raw()).toBe(original)
+  expect(localStorage.length).toBe(1)
+})
+
+it('requires exactly five abilities in v3', () => {
+  put(v2.replace('"version":2', '"version":3'))
+  expect(store.list()).toMatchObject({ skiers: [{ id: 'lost' }], damaged: [{ index: 0 }, { index: 2 }] })
 })
 
 it.each([undefined, -1, 0.5, '1', 2 ** 53])('reports invalid v2 usage %s as damage', freeSessionsUsed => {
-  const a = unwrap(store.create('A'))
+  const a = JSON.parse(v2).skiers[0]
   put(JSON.stringify({ version: 2, skiers: [{ ...a, freeSessionsUsed }] }))
   expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0 }] })
 })

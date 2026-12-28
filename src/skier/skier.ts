@@ -53,6 +53,7 @@ export function getControlProfile(a: Abilities) {
     stability: scale(CONTROL.stability, a.balance),
     topSpeed: scale(CONTROL.topSpeed, a.speed),
     staminaDrain: scale(CONTROL.staminaDrain, a.stamina),
+    strength: a.strength / MAX_ABILITY,
   }
 }
 export const getSkierControlProfile = (skier: Skier) => getControlProfile(getEffectiveAbilities(skier))

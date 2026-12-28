@@ -143,7 +143,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
 
 it('projects positive steering to screen right and disposes the actual scene graph', () => {
   const race = createRace({ skierClass: 'master', seed: 2, playerName: 'Ada',
-    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }) })
+    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60, strength: 60 }) })
   race.phase = 'racing'
   Object.assign(race.racers[0]!.state, { vs: 20, speed: 20 })
   const host = document.createElement('div')
@@ -191,7 +191,7 @@ it('projects positive steering to screen right and disposes the actual scene gra
 
 it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible on %s', skierClass => {
   const options = { skierClass, playerName: 'Ada',
-    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }) }
+    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60, strength: 60 }) }
   // Exercise the widest view needed, looking down the piste from an outside lane.
   let race = createRace({ ...options, seed: 0 })
   for (let seed = 1; seed < 64 && Math.abs(race.racers[0]!.state.x) < 5; seed++)
