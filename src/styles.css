@@ -1,9 +1,111 @@
-body {
-  margin: 0;
-  min-height: 100vh;
+:root {
+  --snow: #eff6fb;
+  --ink: #102e49;
+  --muted: #486077;
+  --line: #c6d7e4;
+  --accent: #ff914d;
+  --accent-ink: #341a0b;
+  --danger: #a52432;
+  --good: #086849;
+  --surface: #fff;
+  font: 100%/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--snow);
+}
+
+* { box-sizing: border-box }
+body { margin: 0; overflow-wrap: anywhere }
+#app { max-width: 74rem; margin: auto; padding: 0 clamp(1rem, 4vw, 3rem) 3rem }
+header, .identity, nav, .actions, .ranks, .stat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+header { padding: 1.25rem 0; border-bottom: 1px solid var(--line); justify-content: space-between }
+h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -.03em }
+h1 { font-weight: 900; font-style: italic; font-size: 1.85rem }
+h1::before {
+  content: '';
+  display: inline-block;
+  width: .4em;
+  height: .8em;
+  border-inline: .25em solid var(--accent);
+  transform: skew(-24deg);
+  margin: 0 .45em 0 .2em;
+}
+h2 { margin: 1.75rem 0 1rem; font-size: clamp(1.8rem, 4vw, 2.6rem) }
+h3 { font-size: 1.25rem }
+nav { flex-basis: 100%; gap: .375rem }
+nav .btn { flex: 1 0 auto }
+.btn, input {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid #7890a4;
+  border-radius: .65rem;
+  min-height: 44px;
+  padding: .65rem 1rem;
+  max-width: 100%;
+}
+.btn { cursor: pointer; font-weight: 700 }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: #ae4b0a }
+.btn-danger, .error { color: var(--danger) }
+.btn[aria-current] { color: white; background: var(--ink); border-color: var(--ink) }
+.btn:enabled:hover { box-shadow: inset 0 0 0 2px currentColor }
+.btn:disabled { color: var(--muted); background: var(--snow); border-color: var(--line); cursor: default }
+:focus-visible { outline: 3px solid #005dc2; outline-offset: 3px }
+:root:has([role=status]:not(:empty)) { scroll-padding-top: 6rem }
+[role=status]:not(:empty) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: .625rem .75rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  font-weight: 650;
+}
+.muted, small, input::placeholder { color: var(--muted); opacity: 1 }
+.delta-up { color: var(--good); font-weight: 700 }
+.price { font-variant-numeric: tabular-nums; font-weight: 750 }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem }
+.panel {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 4px 12px #143b5910;
+}
+.slots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)) }
+.slot small { display: block; font-weight: 750; letter-spacing: .1em; margin-bottom: 1rem }
+.slot form { display: grid; gap: .65rem }
+.slot label { font-weight: 700 }
+.slot input { width: 100%; min-width: 0 }
+.slot .error:empty { display: none }
+.actions > * { flex: 1 1 auto }
+.actions .btn { width: 100% }
+.actions > .btn { width: auto }
+.destinations { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem }
+.destinations .btn { padding-inline: .25rem; min-height: 4rem; font-size: clamp(1rem, 2vw, 1.25rem) }
+.progress { margin: 1rem 0; display: grid; gap: .6rem }
+progress { width: 100%; accent-color: var(--ink) }
+.ranks, .worn { list-style: none; margin: 0; padding: 0 }
+.progress h3, .ranks li, .slot > p:has(+ .actions) { text-transform: capitalize }
+.ranks li { background: var(--snow); padding: .35rem .7rem; border-radius: 1rem }
+.stat { margin-top: 1rem; justify-content: space-between; row-gap: .35rem }
+.stat strong::first-letter { text-transform: uppercase }
+.meter { display: flex; width: 100%; height: .65rem; background: var(--snow); border-radius: 1rem; overflow: hidden }
+.meter span { background: var(--ink) }
+.meter .bonus { background: var(--accent) }
+.worn li { display: flex; align-items: center; gap: 1rem; margin-top: 1rem }
+.gear-art {
   display: grid;
   place-items: center;
-  font-family: system-ui, sans-serif;
-  color: #163451;
-  background: #f2f9ff;
+  width: 5rem;
+  height: 4rem;
+  object-fit: contain;
+  background: var(--snow);
+  color: var(--muted);
+  border-radius: .5rem;
 }

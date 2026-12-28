@@ -1,0 +1,108 @@
+import { getLevel, skierStore, type Skier } from '../skier'
+import type { Screen, ScreenContext } from './context'
+import { button, el, formatMoney } from './dom'
+import { renderSelect } from './select'
+import { renderHome } from './home'
+import { renderTrain } from './train'
+import { renderBuy } from './buy'
+import { renderCompete } from './compete'
+
+const screens = { home: renderHome, train: renderTrain, buy: renderBuy, compete: renderCompete }
+const links: [Screen, string][] = [
+  ['home', 'Home'], ['train', 'Train'], ['buy', 'Buy'], ['compete', 'Compete'], ['select', 'Change skier'],
+]
+
+export function mountApp(root: HTMLElement, store = skierStore) {
+  const header = el('header')
+  const main = el('main')
+  const status = el('div', { attrs: { role: 'status', 'aria-live': 'polite' } })
+  root.replaceChildren(header, status, main)
+  let active: Skier | undefined
+  let screen: Screen = 'select'
+
+  function announce(message: string, error = true) {
+    status.className = error ? 'error' : 'delta-up'
+    status.textContent = message
+  }
+
+  function go(target: Screen, id = active?.id) {
+    const hash = target === 'select' || !id ? '#/select' : '#/' + target + '/' + encodeURIComponent(id)
+    if (location.hash !== hash) history.pushState(null, '', hash)
+    route()
+  }
+
+  const commit: ScreenContext['commit'] = (result, message) => {
+    if (!result.ok) {
+      announce(result.message)
+      return false
+    }
+    const scrollY = window.scrollY
+    const key = (document.activeElement as HTMLElement | null)?.dataset.focusKey
+    active = result.skier
+    render(key)
+    announce(message, false)
+    window.scrollTo(0, scrollY)
+    return true
+  }
+
+  function render(key?: string) {
+    header.replaceChildren(el('h1', { text: "Let's Ski" }))
+    if (active && screen !== 'select') {
+      const nav = el('nav', { attrs: { 'aria-label': 'Game' } })
+      for (const [target, label] of links) {
+        const link = button(label, () => go(target))
+        link.dataset.focusKey = 'nav-' + target
+        if (target === screen) link.setAttribute('aria-current', 'page')
+        nav.append(link)
+      }
+      header.append(el('div', { class: 'identity' }, el('strong', { text: active.name }),
+        'Level ' + getLevel(active), el('span', { class: 'price', text: formatMoney(active.money) })), nav)
+      main.replaceChildren(screens[screen]({ skier: active, store, go, commit }))
+    } else {
+      main.replaceChildren(renderSelect(store, id => go('home', id), route, announce))
+    }
+    const restored = key && Array.from(root.querySelectorAll<HTMLElement>('[data-focus-key]'))
+      .find(node => node.dataset.focusKey === key && !node.matches(':disabled'))
+    const focusTarget = restored || main.querySelector('h2')
+    focusTarget?.focus({ preventScroll: true })
+  }
+
+  function route() {
+    active = undefined
+    screen = 'select'
+    announce('')
+    const match = /^#\/(home|train|buy|compete)\/([^/]+)$/.exec(location.hash)
+    let id: string | undefined
+    if (match) {
+      try { id = decodeURIComponent(match[2]!) }
+      catch { announce('Invalid skier link.') }
+    }
+    try {
+      if (match && id) {
+        const result = store.get(id)
+        if (result.ok) {
+          active = result.skier
+          screen = match[1] as Screen
+        } else announce(result.message)
+      }
+      if (!active && location.hash !== '#/select') history.replaceState(null, '', '#/select')
+      if (!active) render()
+    } catch (error) {
+      active = undefined
+      screen = 'select'
+      header.replaceChildren(el('h1', { text: "Let's Ski" }))
+      announce(error instanceof Error ? error.message : String(error))
+      const retry = button('Try again', route)
+      retry.dataset.focusKey = 'retry'
+      const heading = el('h2', { text: 'Choose a skier', attrs: { tabindex: '-1' } })
+      main.replaceChildren(el('section', {}, heading, retry))
+      heading.focus({ preventScroll: true })
+    }
+    if (active) render()
+    window.scrollTo(0, 0)
+  }
+
+  window.addEventListener('hashchange', route)
+  route()
+  return () => window.removeEventListener('hashchange', route)
+}
