@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, STORAGE_KEY, train, type SkierResult } from './index'
+import { createSkierStore, getFreeSessionsLeft, STORAGE_KEY, train, type SkierResult } from './index'
 
 const store = createSkierStore(localStorage)
 const raw = () => localStorage.getItem(STORAGE_KEY)
@@ -68,10 +68,10 @@ it('rejects invalid skier fields and detects duplicate IDs', () => {
   expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0 }, { index: 1 }] })
 })
 
-it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":2,"skiers":[]}',
+it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":3,"skiers":[]}',
   '{"version":1,"skiers":[1,2,3,4,5,6]}'])('protects %s until explicit backup and reset', value => {
   put(value)
-  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":2') ? 'newer-version' : 'corrupt-save' })
+  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":3') ? 'newer-version' : 'corrupt-save' })
   expect(store.create('A').ok).toBe(false)
   expect(store.delete('A').ok).toBe(false)
   expect(raw()).toBe(value)
@@ -111,4 +111,58 @@ it('leaves primary data intact on quota and backup errors', () => {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('quota') })
   expect(store.resetCorruptSave()).toMatchObject({ code: 'save-failed' })
   expect(raw()).toBe('broken')
+})
+
+it('restores practice only for a newly applied race, even with zero rewards', () => {
+  const { id } = unwrap(store.create('A'))
+  const race = { raceId: 'first', xp: 0, prizeMoney: 0 }
+  const practice = () => unwrap(store.update(id, s => train(s, 'speed-1')))
+  practice()
+  expect(unwrap(store.recordRaceResult(id, race)).freeSessionsUsed).toBe(0)
+  const trained = practice()
+  expect(trained.freeSessionsUsed).toBe(1)
+  const before = raw()
+  expect(store.recordRaceResult(id, { ...race, raceId: 'bad', xp: -1 }).ok).toBe(false)
+  for (const current of [store, createSkierStore(localStorage)]) {
+    expect(unwrap(current.get(id))).toEqual(trained)
+    expect(current.recordRaceResult(id, race)).toMatchObject({ applied: false, skier: trained })
+    expect(raw()).toBe(before)
+  }
+})
+
+it('migrates every valid v1 skier on the next write and preserves damaged text', () => {
+  const a = {
+    id: 'a', name: 'Ada', createdAt: 42, money: 765, xp: 143, unlockedClass: 'advanced',
+    baseAbilities: { speed: 18.2, turning: 21, balance: 15, stamina: 11 },
+    appliedRaceIds: ['first', 'second'],
+    ownedEquipment: ['skis-1', 'boots-1', 'poles-1', 'suit-1', 'helmet-1', 'skis-2'],
+    equipped: { skis: 'skis-2', boots: 'boots-1', poles: 'poles-1', suit: 'suit-1', helmet: 'helmet-1' },
+  }
+  const b = { ...a, id: 'b', name: 'Bea' }
+  const bad = '{ "name": "Lost", "xp": 9007199254740993 }'
+  const original = `{"version":1,"skiers":[${JSON.stringify(a)},${bad},${JSON.stringify(b)}]}`
+  put(original)
+  const writes = vi.spyOn(Storage.prototype, 'setItem')
+  const loaded = unwrap(store.get('a'))
+  expect(loaded).toEqual({ ...a, freeSessionsUsed: 0 })
+  expect(getFreeSessionsLeft(loaded)).toBe(3)
+  expect(writes).not.toHaveBeenCalled()
+  expect(raw()).toBe(original)
+  const updated = unwrap(store.update('a', s => train(s, 'speed-1')))
+  expect(raw()).toContain(bad)
+  expect(JSON.parse(raw()!)).toEqual({
+    version: 2, skiers: [updated, JSON.parse(bad), { ...b, freeSessionsUsed: 0 }],
+  })
+})
+
+it.each([undefined, -1, 0.5, '1', 2 ** 53])('reports invalid v2 usage %s as damage', freeSessionsUsed => {
+  const a = unwrap(store.create('A'))
+  put(JSON.stringify({ version: 2, skiers: [{ ...a, freeSessionsUsed }] }))
+  expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0 }] })
+})
+
+it('accepts counts above the current limit and clamps remaining sessions', () => {
+  const a = unwrap(store.create('A'))
+  unwrap(store.save({ ...a, freeSessionsUsed: Number.MAX_SAFE_INTEGER }))
+  expect(getFreeSessionsLeft(unwrap(store.get(a.id)))).toBe(0)
 })

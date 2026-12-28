@@ -1,4 +1,4 @@
-import { CONTROL, EQUIPMENT, LEVEL_GAIN, MAX_ABILITY, MAX_LEVEL, START_ABILITY, START_MONEY, TRAINING_OPTIONS, XP_STEP } from './config'
+import { CONTROL, EQUIPMENT, FREE_SESSIONS_PER_RACE, LEVEL_GAIN, MAX_ABILITY, MAX_LEVEL, START_ABILITY, START_MONEY, TRAINING_OPTIONS, XP_STEP } from './config'
 import { ABILITIES, SKIER_CLASSES, type Abilities, type Ability, type EquipmentSlot, type Failure, type RaceOutcome, type RaceResult, type Skier, type SkierResult, type TrainingOption } from './types'
 
 export function fail(code: Failure['code'], message: string): Failure {
@@ -13,7 +13,7 @@ export function newSkier(id: string, name: string, createdAt: number): Skier {
   const starter = EQUIPMENT.filter(item => item.tier === 1)
   return {
     id, name, createdAt, xp: 0, unlockedClass: SKIER_CLASSES[0], money: START_MONEY,
-    baseAbilities: abilities(() => START_ABILITY), appliedRaceIds: [],
+    baseAbilities: abilities(() => START_ABILITY), freeSessionsUsed: 0, appliedRaceIds: [],
     ownedEquipment: starter.map(item => item.id),
     equipped: Object.fromEntries(starter.map(item => [item.slot, item.id])) as Record<EquipmentSlot, string>,
   }
@@ -104,14 +104,25 @@ export function previewTraining(skier: Skier, id: string) {
   if (!option || maxed(skier, option) || !Number.isSafeInteger(skier.xp + option.xp)) return preview(skier, skier)
   return preview(skier, advance(skier, skier.xp + option.xp, option.gains))
 }
+export const NO_FREE_SESSIONS_MESSAGE = 'No free sessions left. Finish a race to get them back.'
+
+export function getFreeSessionsLeft(skier: Skier): number {
+  return Math.max(0, FREE_SESSIONS_PER_RACE - skier.freeSessionsUsed)
+}
+
 export function train(skier: Skier, id: string): SkierResult {
   const option = findTraining(id)
   if (!option) return fail('unknown-training', 'Unknown training session.')
   if (maxed(skier, option)) return fail('maxed', 'These base abilities are already at maximum.')
+  const free = option.price === 0
+  if (free && !getFreeSessionsLeft(skier)) return fail('no-free-sessions', NO_FREE_SESSIONS_MESSAGE)
   if (skier.money < option.price) return insufficient()
   const xp = skier.xp + option.xp
   if (!Number.isSafeInteger(xp)) return overflow()
-  return { ok: true, skier: { ...advance(skier, xp, option.gains), money: skier.money - option.price } }
+  return { ok: true, skier: {
+    ...advance(skier, xp, option.gains), money: skier.money - option.price,
+    freeSessionsUsed: skier.freeSessionsUsed + (free ? 1 : 0),
+  } }
 }
 
 export const validAmount = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
@@ -130,6 +141,6 @@ export function applyRaceResult(skier: Skier, result: RaceResult): RaceOutcome {
     ? unlockClass : skier.unlockedClass
   return {
     ok: true, applied: true, levelsGained: getLevel(next) - getLevel(skier),
-    skier: { ...next, money, unlockedClass, appliedRaceIds: [...skier.appliedRaceIds, raceId] },
+    skier: { ...next, money, unlockedClass, freeSessionsUsed: 0, appliedRaceIds: [...skier.appliedRaceIds, raceId] },
   }
 }

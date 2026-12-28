@@ -3,7 +3,7 @@ import { applyRaceResult, fail, newSkier, validAmount } from './skier'
 import { ABILITIES, EQUIPMENT_SLOTS, SKIER_CLASSES, type DamagedEntry, type RaceOutcome, type RaceResult, type Result, type Skier, type SkierResult } from './types'
 
 export const STORAGE_KEY = 'lets-ski.skiers'
-const version = 1
+const version = 2
 const nonblank = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 const validName = (name: unknown) => nonblank(name) && name === name.trim() && [...name].length <= MAX_NAME_LENGTH
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -11,12 +11,13 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const uniqueStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && Array.from(value).every(nonblank) && new Set(value).size === value.length
 
-function damage(value: unknown): string | undefined {
+function damage(value: unknown, schema = version): string | undefined {
   if (!record(value) || !nonblank(value.id) || !validName(value.name) || !validAmount(value.createdAt))
     return 'Invalid skier identity or creation time.'
   if (!validAmount(value.money) || !validAmount(value.xp) || !SKIER_CLASSES.some(c => c === value.unlockedClass))
     return 'Invalid money, XP or class.'
   if (!uniqueStrings(value.appliedRaceIds)) return 'Invalid race history.'
+  if (schema >= 2 && !validAmount(value.freeSessionsUsed)) return 'Invalid free session count.'
   const base = value.baseAbilities
   if (!record(base) || Object.keys(base).length !== ABILITIES.length || !ABILITIES.every(key => {
     const n = base[key]
@@ -29,6 +30,10 @@ function damage(value: unknown): string | undefined {
     || !record(worn) || Object.keys(worn).length !== EQUIPMENT_SLOTS.length
     || !EQUIPMENT_SLOTS.every(slot => EQUIPMENT.some(item =>
       item.slot === slot && item.id === worn[slot] && owned.includes(item.id)))) return 'Invalid equipment.'
+}
+
+function migrateV1(skier: Omit<Skier, 'freeSessionsUsed'>): Skier {
+  return { ...skier, freeSessionsUsed: 0 }
 }
 
 function generateId() {
@@ -71,19 +76,21 @@ function parse(raw: string | null): Result<Snapshot> {
   if (!record(data)) return corrupt()
   if (typeof data.version === 'number' && data.version > version)
     return fail('newer-version', 'This save requires a newer version of the game.')
-  if (data.version !== version || Object.keys(data).length !== 2 || !Array.isArray(data.skiers)
+  const schema = data.version
+  if ((schema !== 1 && schema !== version) || Object.keys(data).length !== 2 || !Array.isArray(data.skiers)
     || data.skiers.length > MAX_SKIERS) return corrupt()
   state.entries = rawEntries(raw)
   if (state.entries.length !== data.skiers.length) return corrupt()
   const rows: unknown[] = data.skiers
   rows.forEach((row, index) => {
-    const reason = damage(row) ?? (record(row) && rows.some(other =>
+    const reason = damage(row, schema) ?? (record(row) && rows.some(other =>
       other !== row && record(other) && other.id === row.id) ? 'Duplicate skier ID.' : undefined)
     if (reason) {
       const name = record(row) && typeof row.name === 'string' ? row.name : undefined
       state.damaged.push({ index, name, reason })
     } else {
-      const skier = row as Skier
+      const skier = schema === 1 ? migrateV1(row as Omit<Skier, 'freeSessionsUsed'>) : row as Skier
+      if (schema !== version) state.entries[index] = JSON.stringify(skier)
       state.indices.set(skier.id, index)
       state.skiers.push(skier)
     }
