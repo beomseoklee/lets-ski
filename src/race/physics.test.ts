@@ -3,7 +3,7 @@ import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { aiInput, createDriver, generateCourse, getHandling, initialState, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
 
 const course = { ...generateCourse('beginner', 1), center: () => 0, gates: [], obstacles: [], ice: [] }
-const h = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10 }))
+const h = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10, strength: 10 }))
 const idle = { steer: 0, tuck: false, brake: false }
 const moving = { ...initialState(), speed: h.maxSpeed }
 
@@ -66,7 +66,7 @@ it.each(SKIER_CLASSES)('finishes sooner by taking gates than skiing straight on 
   // Isolate gate choice from any accidental collisions or trips into deep snow.
   const track = { ...generateCourse(level, 19), obstacles: [], ice: [], halfWidth: 30 }
   const driver = createDriver('master', track, 1)
-  const ability = getHandling(getControlProfile({ speed: 60, balance: 60, turning: 60, stamina: 60 }))
+  const ability = getHandling(getControlProfile({ speed: 60, balance: 60, turning: 60, stamina: 60, strength: 60 }))
   function run(straight: boolean) {
     let state = initialState()
     while (state.finishTime === null && state.elapsed < TIME_LIMIT) {

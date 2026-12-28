@@ -5,7 +5,7 @@ export const MAX_SKIERS = 5
 export const MAX_NAME_LENGTH = 20
 // Shared by all zero-price options between completed races.
 export const FREE_SESSIONS_PER_RACE = 3
-export const START_MONEY = 500
+export const START_MONEY = 0 // GUESS: dollars
 export const START_ABILITY = 10
 export const MAX_ABILITY = 100
 export const MAX_LEVEL = 50
@@ -18,8 +18,8 @@ export const CONTROL = {
   staminaDrain: [5, 1],
 } as const
 
-const specialties: Record<EquipmentSlot, Ability> = {
-  skis: 'speed', boots: 'turning', poles: 'stamina', suit: 'speed', helmet: 'balance',
+const specialties: Record<EquipmentSlot, Ability[]> = {
+  skis: ['speed'], boots: ['turning'], poles: ['stamina', 'strength'], suit: ['speed'], helmet: ['balance'],
 }
 // Never rename these ids. Saves and public/art/equipment/<id>.png depend on them.
 const tiers = [
@@ -28,8 +28,9 @@ const tiers = [
 export const EQUIPMENT: readonly EquipmentItem[] = EQUIPMENT_SLOTS.flatMap(slot =>
   tiers.map(([label, price, bonus], i) => ({
     id: `${slot}-${i + 1}`, name: `${label} ${slot}`, slot, tier: i + 1, price,
-    bonuses: { [specialties[slot]]: bonus },
-    description: bonus ? `Adds ${bonus} to ${specialties[slot]}.` : 'Standard issue for new skiers.',
+    bonuses: Object.fromEntries(specialties[slot].map(key => [key, bonus])),
+    description: bonus ? `Adds ${bonus} to ${specialties[slot].join(' and ')}.`
+      : `No bonus to ${specialties[slot].join(' or ')}.`,
   })))
 
 const drills = [['Practice', 0, 0.2, 1], ['Coaching', 150, 2, 15], ['Workshop', 450, 5, 40]] as const
@@ -40,7 +41,7 @@ export const TRAINING_OPTIONS: readonly TrainingOption[] = [
   }))),
   {
     id: 'camp-4', name: 'Alpine camp', tier: 4, price: 1800, xp: 120,
-    gains: { speed: 6, turning: 6, balance: 6, stamina: 6 },
+    gains: { speed: 6, turning: 6, balance: 6, stamina: 6, strength: 6 },
     description: 'Improves every ability by 6.',
   },
 ]

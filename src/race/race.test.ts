@@ -4,7 +4,7 @@ import { COUNTDOWN, createRace, standings, START_SPACING, STEP, stepRace, TIME_L
 
 const options = {
   skierClass: 'beginner', seed: 19, playerName: 'Ada',
-  playerProfile: getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10 }),
+  playerProfile: getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10, strength: 10 }),
 } as const
 const idle = { steer: 0, brake: false, tuck: false }
 

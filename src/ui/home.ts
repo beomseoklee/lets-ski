@@ -1,5 +1,5 @@
 import { ABILITIES, EQUIPMENT, EQUIPMENT_SLOTS, MAX_ABILITY, SKIER_CLASSES,
-  getBaseAbilities, getEffectiveAbilities, getEquipmentBonuses, getLevelProgress } from '../skier'
+  getBaseAbilities, getEffectiveAbilities, getEquipmentBonuses, getFreeSessionsLeft, getLevelProgress } from '../skier'
 import type { ScreenContext } from './context'
 import { artImage, button, el, formatAbility } from './dom'
 
@@ -8,6 +8,7 @@ const effects = {
   turning: 'Change direction faster.',
   balance: 'Stay steady over bumps.',
   stamina: 'Use less energy each second.',
+  strength: 'Hold your line when skiers collide.',
 }
 
 export function renderHome({ skier, go }: ScreenContext): HTMLElement {
@@ -24,10 +25,15 @@ export function renderHome({ skier, go }: ScreenContext): HTMLElement {
   })
   progress.append(el('h3', { text: 'Class · ' + skier.unlockedClass }), ranks)
 
+  const starting = skier.money === 0 && skier.appliedRaceIds.length === 0
+  const primary = starting ? 'compete' : 'train'
+  const hint = getFreeSessionsLeft(skier)
+    ? 'Try free practice in Train or enter Compete to earn prize money!'
+    : 'Finish a race in Compete to earn prize money and refill free practice!'
   const actions = el('div', { class: 'destinations' })
   for (const target of ['train', 'buy', 'compete'] as const) {
     const entry = button(target[0]!.toUpperCase() + target.slice(1), () => go(target),
-      { class: target === 'train' ? 'btn-primary' : '' })
+      { class: target === primary ? 'btn-primary' : '' })
     entry.dataset.focusKey = 'home-' + target
     actions.append(entry)
   }
@@ -54,7 +60,8 @@ export function renderHome({ skier, go }: ScreenContext): HTMLElement {
     const item = EQUIPMENT.find(entry => entry.id === skier.equipped[slot])!
     worn.append(el('li', {}, artImage('equipment/' + item.id + '.png', slot, 'gear-art', { width: 512, height: 512 }), item.name))
   }
-  return el('section', {}, el('h2', { text: 'Home', attrs: { tabindex: '-1' } }), actions,
+  return el('section', {}, el('h2', { text: 'Home', attrs: { tabindex: '-1' } }),
+    starting ? el('p', { text: hint }) : '', actions,
     el('div', { class: 'profile' },
       artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }), progress),
     el('div', { class: 'grid' }, abilities, el('div', { class: 'panel' }, el('h3', { text: 'Worn gear' }), worn)))

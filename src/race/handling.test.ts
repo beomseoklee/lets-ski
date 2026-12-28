@@ -3,7 +3,7 @@ import { getControlProfile } from '../skier'
 import { getHandling } from './handling'
 
 it('keeps even the lowest profile playable and improves every handling value', () => {
-  const at = (n: number) => getHandling(getControlProfile({ turning: n, speed: n, balance: n, stamina: n }))
+  const at = (n: number) => getHandling(getControlProfile({ turning: n, speed: n, balance: n, stamina: n, strength: n }))
   let prev = at(0)
   expect(prev.edgeResponse).toBeGreaterThanOrEqual(1)
   expect(prev.grip).toBeGreaterThan(1)

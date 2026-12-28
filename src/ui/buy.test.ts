@@ -34,33 +34,33 @@ function setup(overrides: Partial<Skier> = {}) {
 }
 
 it('previews, buys and equips in one click, then lets the skier switch for free', () => {
-  const { action, reload, status, screen } = setup()
-  expect(screen.textContent).toContain('Available $500')
+  const { action, reload, status, screen } = setup({ money: 600 })
+  expect(screen.textContent).toContain('Available $600')
   const buy = action('skis-2')
   expect(buy.textContent).toBe('Buy')
   expect(buy.closest('article')?.textContent).toContain('Speed 10 to 13')
   buy.click()
   expect(status.textContent).toContain('Bought and equipped Sport skis')
-  expect(reload()).toMatchObject({ money: 100, equipped: { skis: 'skis-2' } })
-  expect(screen.textContent).toContain('Available $100')
+  expect(reload()).toMatchObject({ money: 200, equipped: { skis: 'skis-2' } })
+  expect(screen.textContent).toContain('Available $200')
   const wear = action('skis-1')
   expect(wear.textContent).toBe('Wear')
   expect(wear.closest('article')?.textContent).toContain('Speed 13 to 10')
   wear.click()
-  expect(reload()).toMatchObject({ money: 100, equipped: { skis: 'skis-1' } })
+  expect(reload()).toMatchObject({ money: 200, equipped: { skis: 'skis-1' } })
   expect(action('skis-2').disabled).toBe(false)
   action('skis-2').click()
-  expect(reload()).toMatchObject({ money: 100, equipped: { skis: 'skis-2' } })
+  expect(reload()).toMatchObject({ money: 200, equipped: { skis: 'skis-2' } })
 })
 
 it('disables gear above budget and shows the shortfall', () => {
   const { action } = setup()
   expect(action('boots-3').disabled).toBe(true)
-  expect(action('boots-3').closest('article')?.textContent).toContain('Need $1,000 more')
+  expect(action('boots-3').closest('article')?.textContent).toContain('Need $1,500 more')
 })
 
 it('distinguishes the bonus from the effective change at the cap', () => {
-  const { action } = setup({ baseAbilities: { speed: 100, balance: 10, stamina: 10, turning: 10 } })
+  const { action } = setup({ baseAbilities: { speed: 100, balance: 10, stamina: 10, strength: 10, turning: 10 } })
   const card = action('skis-2').closest('article')
   expect(card?.textContent).toContain('+3 speed')
   expect(card?.textContent).toContain('No change')

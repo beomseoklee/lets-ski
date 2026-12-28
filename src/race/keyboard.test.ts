@@ -6,7 +6,7 @@ import { createRace, createRng, getHandling, stepRace, stepRacer, TIME_LIMIT, ty
 // visible 200 ms ago. Reconsider keys every tenth of a second.
 function run(race: Race, ability: number, seed: number, compete: boolean) {
   const { course } = race
-  const h = getHandling(getControlProfile({ speed: ability, turning: ability, balance: ability, stamina: ability }))
+  const h = getHandling(getControlProfile({ speed: ability, turning: ability, balance: ability, stamina: ability, strength: ability }))
   const random = createRng(seed + 500)
   const idle = { steer: 0, brake: false, tuck: false }
   const pending: Input[] = [idle, idle]
@@ -43,7 +43,7 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   let podiums = 0
   for (let seed = 0; seed < count; seed++) {
     const race = createRace({ skierClass: level, seed, playerName: 'Ada',
-      playerProfile: getControlProfile({ speed: ability, turning: ability, balance: ability, stamina: ability }) })
+      playerProfile: getControlProfile({ speed: ability, turning: ability, balance: ability, stamina: ability, strength: ability }) })
     race.phase = 'racing'
     race.countdown = 0
     for (const n of new Set([10, 60, 90, ability])) {
