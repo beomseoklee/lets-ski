@@ -15,11 +15,13 @@ export function skier(id: number) {
   const body = new T.Group()
   root.add(body)
   body.position.y = .78
+  const materials: T.MeshStandardMaterial[] = []
   const suit = suits[id]!
   function part(parent: T.Group, color: number, x: number, y: number, z: number,
     w: number, h: number, d: number, round = false) {
     const mesh = new T.Mesh(round ? new T.IcosahedronGeometry(.55, 1) : new T.BoxGeometry(),
-      new T.MeshStandardMaterial({ color, flatShading: true }))
+      new T.MeshStandardMaterial({ color, flatShading: true, fog: false }))
+    materials.push(mesh.material)
     mesh.scale.set(w, h, d)
     mesh.position.set(x, y, z)
     parent.add(mesh)
@@ -45,12 +47,25 @@ export function skier(id: number) {
   part(body, navy, 0, .91, -.1, .46, .105, .5)
   part(body, 0x3ee1ff, 0, .91, -.32, .38, .13, .1)
   const shadow = new T.Mesh(new T.CircleGeometry(1, 16),
-    new T.MeshBasicMaterial({ color: navy, transparent: true, opacity: .22, depthWrite: false }))
+    new T.MeshBasicMaterial({ color: navy, fog: false, transparent: true, opacity: .22, depthWrite: false }))
   shadow.rotation.x = -Math.PI / 2
   shadow.position.set(.12, .015, .12)
   shadow.scale.set(.58, 1.13, 1)
   root.add(shadow)
-  return { root, body }
+  let fading = false
+  function setOverlap(overlap: boolean) {
+    if (overlap === fading) return
+    fading = overlap
+    for (let i = 0; i < materials.length; i++) {
+      const material = materials[i]!
+      material.transparent = overlap
+      material.opacity = overlap ? .32 : 1
+      material.depthWrite = !overlap
+      material.needsUpdate = true
+    }
+    shadow.material.opacity = overlap ? .07 : .22
+  }
+  return { root, body, setOverlap }
 }
 
 // A ribbon sampled across the centre line. Slightly alternating tints
@@ -162,6 +177,7 @@ export function landscape(scene: T.Scene, course: Course) {
   }
   const line = new T.Mesh(new T.BoxGeometry(course.gates[0]!.width, .04, .45), new T.MeshBasicMaterial({ color: gold }))
   highlight.add(line)
+  stamp('box', navy, course.center(0), .005, 0, course.halfWidth * 2, .01, .42)
   const finish = course.center(course.length)
   for (const side of [-1, 1])
     stamp('box', navy, finish + side * course.halfWidth, 3, course.length, .8, 6, .8)
@@ -170,13 +186,15 @@ export function landscape(scene: T.Scene, course: Course) {
       stamp('box', (i + j) % 2 ? navy : snow, finish + i + .5, 5.5 + j, course.length, 1, 1, .8)
 
   for (const [shape, batch] of batches) {
-    const material = shape === 'peak' ? new T.MeshLambertMaterial({ fog: false, flatShading: true })
+    const material = shape === 'peak' ? new T.MeshLambertMaterial({ fog: false, depthWrite: false, flatShading: true })
       : new T.MeshLambertMaterial({ flatShading: true })
     const mesh = new T.InstancedMesh(shapes[shape], material, batch.length)
     batch.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix)
       mesh.setColorAt(i, color)
     })
+    // The decorative skyline must sit behind even the most distant racers.
+    if (shape === 'peak') mesh.renderOrder = -1
     const parent = shape === 'peak' ? horizon : slope
     parent.add(mesh)
   }

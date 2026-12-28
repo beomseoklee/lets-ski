@@ -1,17 +1,18 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { aiInput, createOpponents, createRng, generateCourse, getHandling, initialState, stepRacer, TIME_LIMIT, type Course, type Input } from './index'
+import { createRace, createRng, getHandling, stepRace, stepRacer, TIME_LIMIT, type Race, type Input } from './index'
 
 // Watch the next flags, roughly estimate slide, and react to what was
 // visible 200 ms ago. Reconsider keys every tenth of a second.
-function run(course: Course, ability: number, seed: number) {
+function run(race: Race, ability: number, seed: number, compete: boolean) {
+  const { course } = race
   const h = getHandling(getControlProfile({ speed: ability, turning: ability, balance: ability, stamina: ability }))
   const random = createRng(seed + 500)
   const idle = { steer: 0, brake: false, tuck: false }
   const pending: Input[] = [idle, idle]
   const aim = course.gates.map(() => (random() - .5) * 3)
   let input = idle
-  let state = initialState()
+  let state = race.racers[0]!.state
   let crashes = 0
   for (let tick = 0; state.finishTime === null && state.elapsed < TIME_LIMIT; tick++) {
     if (tick % 6 === 0) {
@@ -23,41 +24,40 @@ function run(course: Course, ability: number, seed: number) {
       pending.push({ steer, tuck, brake: false })
       input = pending.shift()!
     }
-    const next = stepRacer(state, input, h, course)
+    // Only the class-level attempt needs a full field for podium measurements.
+    if (compete) race = stepRace(race, input)
+    const next = compete ? race.racers[0]!.state : stepRacer(state, input, h, course)
     if (next.stumble > state.stumble) crashes++
     state = next
   }
   expect(state.finishTime).not.toBeNull()
-  return { misses: state.missed, crashes, time: state.elapsed + state.penalty }
+  return { misses: state.missed, crashes, time: state.finishTime!, place: race.standings.find(r => r.id === 0)!.place }
 }
 
-SKIER_CLASSES.forEach((level, i) => it('rewards control with delayed digital keys on ' + level, () => {
+it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level => {
+  const i = SKIER_CLASSES.indexOf(level)
   const ability = [10, 30, 48, 68, 88][i]!
   const count = 40
-  const totals = new Map<number, ReturnType<typeof run>>()
+  const totals = new Map<number, { misses: number, crashes: number, time: number }>()
   let places = 0
   let podiums = 0
   for (let seed = 0; seed < count; seed++) {
-    const course = generateCourse(level, seed)
-    let playerTime = 0
+    const race = createRace({ skierClass: level, seed, playerName: 'Ada',
+      playerProfile: getControlProfile({ speed: ability, turning: ability, balance: ability, stamina: ability }) })
+    race.phase = 'racing'
+    race.countdown = 0
     for (const n of new Set([10, 60, 90, ability])) {
-      const result = run(course, n, seed)
-      if (n === ability) playerTime = result.time
+      const result = run(race, n, seed, n === ability)
+      if (n === ability) {
+        places += result.place
+        if (result.place <= 3) podiums++
+      }
       const row = totals.get(n) ?? { misses: 0, crashes: 0, time: 0 }
       row.misses += result.misses
       row.crashes += result.crashes
       row.time += result.time
       totals.set(n, row)
     }
-    let place = 1
-    for (const { handling, driver } of createOpponents(level, course, seed)) {
-      let state = initialState()
-      while (state.finishTime === null && state.elapsed < TIME_LIMIT)
-        state = stepRacer(state, aiInput(state, handling, course, driver!), handling, course)
-      if (state.finishTime !== null && state.finishTime + state.penalty < playerTime) place++
-    }
-    places += place
-    if (place <= 3) podiums++
   }
   const low = totals.get(10)!
   for (const n of [60, 90]) {
@@ -71,4 +71,4 @@ SKIER_CLASSES.forEach((level, i) => it('rewards control with delayed digital key
     expect(places / count).toBeGreaterThan(3)
     expect(places / count).toBeLessThan(6)
   } else expect(podiums / count).toBeGreaterThanOrEqual(.25)
-}))
+})

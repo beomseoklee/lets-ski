@@ -1,5 +1,5 @@
 import type { SkierClass } from '../skier'
-import { CLASSES, TERRAIN as t } from './config'
+import { CLASSES, OPPONENTS, START_SPACING, TERRAIN as t } from './config'
 import { createRng } from './rng'
 import type { Course, Obstacle, Point } from './types'
 
@@ -10,6 +10,9 @@ export function distanceToSegment(p: Point, a: Point, b: Point) {
   const u = Math.max(0, Math.min(1, fraction))
   return Math.hypot(p.s - a.s - u * ds, p.x - a.x - u * dx)
 }
+
+export const startLanes: readonly number[] = Array.from({ length: OPPONENTS + 1 }, (_, i) =>
+  (i - OPPONENTS / 2) * START_SPACING)
 
 export function generateCourse(skierClass: SkierClass, seed: number): Course {
   const c = CLASSES[skierClass]
@@ -23,7 +26,8 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     const s = length * (i + 1) / (c.gateCount + 1)
     return { s, x: center(s) + first * (i % 2 ? -1 : 1) * c.gateOffset, width: c.gateWidth }
   })
-  const line = [{ s: 0, x: 0 }, ...gates, { s: length, x: center(length) }]
+  const starts = startLanes.map(x => ({ s: 0, x: center(0) + x }))
+  const line = [...gates, { s: length, x: center(length) }]
   // One hazard per longitudinal band, with room at both ends of each band.
   function station(i: number, count: number, radius: number) {
     const band = (length - 2 * t.clear) / count
@@ -38,7 +42,9 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     const sign = side()
     for (const offset of [sign * random() * edge, sign * edge, -sign * edge]) {
       const p = { s, x: center(s) + offset }
-      const clear = line.slice(1).every((b, j) => distanceToSegment(p, line[j]!, b) > radius + t.clearance)
+      const margin = radius + t.clearance
+      const clear = starts.every(a => distanceToSegment(p, a, gates[0]!) > margin)
+        && line.every((b, j) => !j || distanceToSegment(p, line[j - 1]!, b) > margin)
       if (clear && gates.every(g => Math.abs(s - g.s) > radius || Math.abs(p.x - g.x) > radius + g.width / 2))
         return { ...p, kind, radius }
     }

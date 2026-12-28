@@ -1,5 +1,5 @@
 import { el } from '../ui/dom'
-import { MISS_PENALTY, MOTION } from './config'
+import { MOTION } from './config'
 import type { Race } from './types'
 
 export function clock(seconds: number) {
@@ -10,7 +10,7 @@ export function clock(seconds: number) {
 export function createHud(race: Race) {
   const position = el('strong')
   const time = el('span')
-  const speed = el('span')
+  const speed = el('span', { class: 'race-speed' })
   const gates = el('span')
   const stamina = el('progress', { attrs: { max: String(MOTION.stamina), 'aria-label': 'Stamina' } })
   const dots = race.racers.map(r => el('i', { attrs: { title: r.name } }))
@@ -36,7 +36,8 @@ export function createHud(race: Race) {
       if (kmh !== lastSpeed) speed.textContent = kmh + ' km/h'
       if (lastGate !== player.nextGate)
         gates.textContent = player.nextGate - player.missed + ' passed · ' + player.missed + ' missed'
-      time.textContent = clock(player.elapsed + player.penalty)
+      time.textContent = clock(player.elapsed)
+      viewport.classList.toggle('race-miss', player.missSlow > 0)
       if (stamina.value !== player.stamina) stamina.value = player.stamina
       for (let i = 0; i < dots.length; i++) {
         dots[i]!.style.left = current.racers[i]!.state.s / race.course.length * 100 + '%'
@@ -47,7 +48,7 @@ export function createHud(race: Race) {
       lastGate = player.nextGate
     }
     if (player.missed > missed || player.immunity > immunity) {
-      message = player.missed > missed ? 'Missed gate +' + MISS_PENALTY + ' s' : 'Crash!'
+      message = player.missed > missed ? 'Missed gate! You lost speed' : 'Crash!'
       until = player.elapsed + 1.6
     }
     missed = player.missed

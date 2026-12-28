@@ -1,11 +1,11 @@
-import { MISS_PENALTY, MOTION as m, STEP } from './config'
+import { MISS_SLOW, MISS_SPEED, MOTION as m, STEP } from './config'
 import { distanceToSegment } from './course'
 import type { Course, Handling, Input, RacerState } from './types'
 
 export function initialState(): RacerState {
   return {
     s: 0, x: 0, speed: 0, vx: 0, edge: 0, stamina: m.stamina, tucking: false, stumble: 0, immunity: 0,
-    nextGate: 0, missed: 0, penalty: 0, elapsed: 0, finishTime: null, dnf: false,
+    nextGate: 0, missed: 0, missSlow: 0, elapsed: 0, finishTime: null, dnf: false,
   }
 }
 
@@ -41,13 +41,15 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
 
   const crossing = (s: number) => (s - state.s) / (next.s - state.s)
   const xAt = (s: number) => state.x + (next.x - state.x) * crossing(s)
+  next.missSlow = Math.max(0, state.missSlow - dt)
   while (next.nextGate < course.gates.length) {
     const gate = course.gates[next.nextGate]!
     if (gate.s > next.s) break
     next.nextGate++
     if (gate.s > state.s && Math.abs(xAt(gate.s) - gate.x) > gate.width / 2) {
       next.missed++
-      next.penalty += MISS_PENALTY
+      next.speed *= MISS_SPEED
+      next.missSlow = MISS_SLOW
     }
   }
 

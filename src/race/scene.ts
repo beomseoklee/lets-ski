@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { OPPONENTS, START_SPACING } from './config'
 import { landscape, skier } from './models'
 import type { Race } from './types'
 
@@ -29,21 +30,34 @@ export function createScene(host: HTMLElement, race: Race): RaceScene {
   try {
     host.prepend(renderer.domElement)
     const { slope, highlight, horizon } = landscape(scene, race.course)
-    const camera = new T.PerspectiveCamera(55, 1, .1, 300)
+    const camera = new T.PerspectiveCamera(55, 1, .1, race.course.length + 300)
     // The entire piste, including the camera, pitches downhill. In its
     // local frame forward is -Z, so +X (positive steer) is screen right.
     slope.add(camera)
-    camera.position.set(0, 4.3, 7.5)
+    camera.position.set(race.racers[0]!.state.x, 4.3, 7.5)
     camera.rotation.x = -.235
     const models = race.racers.map(({ id }) => {
       const model = skier(id)
       model.root.name = 'skier-' + id
       slope.add(model.root)
-      // The simulation shares a start point. Fan out the non-colliding
-      // field on the clear apron and merge before the first hazard.
-      const lane = Math.ceil(id / 2) * (id % 2 ? -1 : 1)
-      return { ...model, startX: lane * 1.55 }
+      return { ...model, bounds: new T.Box3() }
     })
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const projection = new T.Matrix4()
+    // Project the skier silhouettes in slope coordinates, ignoring depth for overlap.
+    function updateOverlap() {
+      camera.updateMatrix()
+      projection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix)
+      for (let i = 0; i < models.length; i++) {
+        const { root, bounds, setOverlap } = models[i]!
+        const { x, z } = root.position
+        bounds.min.set(x - .55, 0, z - .55)
+        bounds.max.set(x + .55, 2, z + .55)
+        bounds.applyMatrix4(projection)
+        bounds.min.z = bounds.max.z = 0
+        if (i) setOverlap(z < camera.position.z && bounds.intersectsBox(models[0]!.bounds))
+      }
+    }
     const lerp = T.MathUtils.lerp
     function resize() {
       const width = Math.max(1, host.clientWidth)
@@ -57,20 +71,17 @@ export function createScene(host: HTMLElement, race: Race): RaceScene {
     function draw(previous: Race, current: Race, alpha: number, dt: number) {
       const player = models[0]!.root.position
       for (let i = 0; i < models.length; i++) {
-        const { root, body, startX } = models[i]!
+        const { root, body } = models[i]!
         const a = previous.racers[i]!.state
         const b = current.racers[i]!.state
         const edge = lerp(a.edge, b.edge, alpha)
         const tuck = lerp(+a.tucking, +b.tucking, alpha)
         const fall = Math.min(1, lerp(a.stumble, b.stumble, alpha) * 5)
         const s = lerp(a.s, b.s, alpha)
-        const offset = startX * (1 - T.MathUtils.smoothstep(s, 0, 36))
-        root.position.set(lerp(a.x, b.x, alpha) + offset, 0, -s)
-        const dz = root.position.z - player.z
-        // Ghost through overlapping racers without obscuring the player.
-        root.visible = !i || (dz < 3 && dz > -180 && (dz < -1 || Math.abs(root.position.x - player.x) > .85))
+        root.position.set(lerp(a.x, b.x, alpha), 0, -s)
+        const wobble = b.missSlow && !reducedMotion?.matches ? .38 * Math.sin(b.elapsed * 22) : 0
         root.rotation.y = -edge * .44
-        body.rotation.z = -edge * .52 + fall * (1 + .35 * Math.sin(b.elapsed * 28))
+        body.rotation.z = wobble - edge * .52 + fall * (1 + .35 * Math.sin(b.elapsed * 28))
         body.rotation.x = -.23 - tuck * .84
         body.position.y = .78 - tuck * .13 - fall * .24
       }
@@ -80,12 +91,17 @@ export function createScene(host: HTMLElement, race: Race): RaceScene {
       if (gate) highlight.position.set(gate.x, 0, -gate.s)
       horizon.position.z = player.z
       camera.position.x = T.MathUtils.damp(camera.position.x, player.x, 6, dt)
-      camera.position.z = player.z + 7.5
+      // Leave room for the opposite outer lane even when the player starts at an edge.
+      const startDistance = (OPPONENTS * START_SPACING + 2) / (camera.aspect * Math.tan(T.MathUtils.degToRad(55 / 2)))
+      const back = Math.max(0, startDistance - 7.5) * (1 - T.MathUtils.smoothstep(state.s, 0, 24))
+      camera.position.z = player.z + 7.5 + back
+      camera.position.y = 4.3 + back * .45
       const fov = T.MathUtils.damp(camera.fov, 55 + state.speed * .22, 4, dt)
       if (Math.abs(fov - camera.fov) > .001) {
         camera.fov = fov
         camera.updateProjectionMatrix()
       }
+      updateOverlap()
       renderer.render(scene, camera)
     }
     return { resize, draw, dispose }

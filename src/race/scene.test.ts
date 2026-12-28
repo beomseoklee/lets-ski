@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import * as T from 'three'
-import { getControlProfile } from '../skier'
+import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { generateCourse } from './course'
 import { landscape } from './models'
 import { createRace, stepRace } from './race'
@@ -13,6 +13,8 @@ vi.mock('three', async importOriginal => ({
   ...await importOriginal<typeof import('three')>(),
   WebGLRenderer: class {
     domElement = document.createElement('canvas')
+    setPixelRatio() {}
+    setSize() {}
     render = render
     dispose = release
     forceContextLoss = lose
@@ -78,14 +80,14 @@ it('projects positive steering to screen right and disposes the actual scene gra
   let next = race
   for (let i = 0; i < 30; i++) next = stepRace(next, { steer: 1, tuck: false, brake: false })
   view.draw(race, next, .5, 1 / 60)
-  const [scene, camera] = render.mock.calls[0]!
+  const [scene, camera] = render.mock.lastCall!
   scene.updateMatrixWorld()
   const slope = camera.parent!
   const piste = slope.children.find(child => child instanceof T.Mesh && child.geometry.type === 'BufferGeometry')!
   const ray = new T.Raycaster(new T.Vector3(.1, 5, -1), new T.Vector3(0, -1, 0))
   expect(ray.intersectObject(piste)).toHaveLength(1)
   const player = slope.getObjectByName('skier-0')!
-  expect(player.position.x).toBeCloseTo(next.racers[0]!.state.x / 2)
+  expect(player.position.x).toBeCloseTo((race.racers[0]!.state.x + next.racers[0]!.state.x) / 2)
   expect(player.getWorldPosition(new T.Vector3()).y).toBeLessThan(0)
   const screen = player.getWorldPosition(new T.Vector3()).project(camera)
   expect(screen.x).toBeGreaterThan(0)
@@ -109,4 +111,68 @@ it('projects positive steering to screen right and disposes the actual scene gra
   expect(release).toHaveBeenCalledOnce()
   expect(lose).toHaveBeenCalledOnce()
   expect(host.childElementCount).toBe(0)
+})
+
+it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible on %s', skierClass => {
+  const options = { skierClass, playerName: 'Ada',
+    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }) }
+  // Exercise the widest view needed, looking down the piste from an outside lane.
+  let race = createRace({ ...options, seed: 0 })
+  for (let seed = 1; seed < 64 && Math.abs(race.racers[0]!.state.x) < 5; seed++)
+    race = createRace({ ...options, seed })
+  expect(Math.abs(race.racers[0]!.state.x)).toBeGreaterThan(5)
+  const host = document.createElement('div')
+  const view = createScene(host, race)
+  function check(start: boolean) {
+    view.draw(race, race, 1, 1 / 60)
+    const [scene, camera] = render.mock.lastCall!
+    scene.updateMatrixWorld()
+    if (start) expect(camera.position.x).toBe(race.racers[0]!.state.x)
+    expect(camera.far).toBeGreaterThan(race.course.length)
+    for (const { id, state } of race.racers) {
+      const root = scene.getObjectByName('skier-' + id)!
+      expect(root.visible).toBe(true)
+      expect(root.position.toArray()).toEqual([state.x, 0, -state.s])
+      if (!start) continue
+      root.traverse(child => {
+        if (child instanceof T.Mesh) expect(child.material.fog).toBe(false)
+      })
+      const bounds = new T.Box3().setFromObject(root)
+      bounds.applyMatrix4(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      expect(bounds.min.x).toBeGreaterThan(-1)
+      expect(bounds.max.x).toBeLessThan(1)
+      expect(bounds.min.y).toBeGreaterThan(-1)
+      expect(bounds.max.y).toBeLessThan(1)
+    }
+    return scene
+  }
+  for (const [width, height] of [[1600, 900], [600, 500]]) {
+    Object.defineProperties(host, {
+      clientWidth: { configurable: true, value: width }, clientHeight: { configurable: true, value: height },
+    })
+    view.resize()
+    check(true)
+  }
+  race.phase = 'racing'
+  for (let i = 0; i < 360; i++) race = stepRace(race, { steer: 0, tuck: false, brake: false })
+  check(false)
+  const player = race.racers[0]!.state
+  const rival = race.racers[1]!.state
+  Object.assign(rival, { x: player.x, s: player.s, missSlow: 1, edge: 0 })
+  race.racers[2]!.state.s = player.s + 300
+  race.racers[3]!.state.s = player.s - 10
+  const scene = check(false)
+  const body = scene.getObjectByName('skier-1')!.children[0]!
+  const material = (body.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>).material
+  expect(body.rotation.z).not.toBe(0)
+  expect(material.transparent).toBe(true)
+  expect(material.opacity).toBeGreaterThan(0)
+  expect(material.opacity).toBeLessThan(1)
+  rival.x += 5
+  rival.missSlow = 0
+  check(false)
+  expect(body.rotation.z).toBe(0)
+  expect(material.transparent).toBe(false)
+  expect(material.opacity).toBe(1)
+  view.dispose()
 })

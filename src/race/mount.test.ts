@@ -86,6 +86,8 @@ it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, incl
   expect(record.mock.calls[0]![1]).toMatchObject({ prizeMoney, xp: result === 'winner' ? 45 : result === 'last' ? 10 : 0 })
   expect(options.store.get(skier.id)).toMatchObject({ skier: { money: skier.money + prizeMoney } })
   expect(host.textContent).toContain(prizeMoney ? 'Paid' : 'No prize paid')
+  expect([...host.querySelectorAll('th')].map(cell => cell.textContent))
+    .toEqual(['Place', 'Name', 'Time', 'Gap', 'Missed gates'])
   expect(document.activeElement).toBe(host.querySelector('h3'))
   expect(focus).toHaveBeenCalledWith({ preventScroll: true })
   expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
@@ -135,11 +137,12 @@ it('releases the scene, observer and each global listener on removal', () => {
 it('steers right, pauses, respects button focus and never records a quit', () => {
   const { start, scene, record, control } = setup()
   start()
+  const startX = (scene.draw.mock.lastCall![1] as Race).racers[0]!.state.x
   const key = (code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true }))
   expect(key('ArrowRight')).toBe(false)
   tick(40)
   const player = () => (scene.draw.mock.lastCall![1] as Race).racers[0]!.state
-  expect(player().x).toBeGreaterThan(0)
+  expect(player().x).toBeGreaterThan(startX)
   window.dispatchEvent(new Event('blur'))
   tick(12)
   expect(player().edge).toBeLessThan(.3)
@@ -193,4 +196,22 @@ it('cleans up even when drawing the first frame fails', () => {
   expect(host.textContent).toContain('WebGL')
   control('Back').click()
   expect(options.onExit).toHaveBeenCalledOnce()
+})
+
+it('calls out the lost speed only while recovering and keeps the field labelled', () => {
+  const { start, scene, host } = setup()
+  start()
+  const race = scene.draw.mock.lastCall![1] as Race
+  const gate = race.course.gates[0]!
+  race.phase = 'racing'
+  race.countdown = 0
+  Object.assign(race.racers[0]!.state, { s: gate.s - .01, x: gate.x + gate.width, speed: 15 })
+  tick(2)
+  expect(host.textContent).toContain('Missed gate! You lost speed')
+  expect(host.querySelector('.race-miss .race-speed')).toBeTruthy()
+  expect([...host.querySelectorAll('.race-track i')].map(dot => dot.getAttribute('title')))
+    .toEqual(race.racers.map(r => r.name))
+  tick(17)
+  expect(host.querySelector('.race-miss')).toBeNull()
+  expect(host.textContent).not.toContain('Missed gate!')
 })

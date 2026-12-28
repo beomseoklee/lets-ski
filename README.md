@@ -4,7 +4,9 @@ A single-player, offline ski game for the browser. Create up to five skiers, tra
 
 ## How to race
 
-Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear orange and a gold helmet. After the countdown, ski between the flags marked with yellow arrows. Each missed gate adds three seconds to your time. Ice reduces grip, and hitting a tree or rock costs speed and control.
+Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear orange and a gold helmet. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
+
+Ski between the flags marked with yellow arrows. Missing a gate immediately cuts your speed to 40%. Ice reduces grip, and hitting a tree or rock costs speed and control.
 
 - Steer with **← / →** or **A / D**. Release early to allow for slide.
 - Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.

@@ -5,7 +5,9 @@ export const OPPONENTS = 7
 export const PODIUM = 3
 export const COUNTDOWN = 3 // GUESS seconds
 export const TIME_LIMIT = 240 // GUESS seconds from start, shared by all racers
-export const MISS_PENALTY = 3 // GUESS seconds per missed gate
+export const START_SPACING = 1.7 // GUESS metres between lanes
+export const MISS_SPEED = .4 // GUESS fraction retained on missing a gate
+export const MISS_SLOW = 1 // GUESS seconds of visual feedback
 
 // GUESS course dimensions in metres, slope in degrees, rewards indexed by place - 1.
 interface ClassConfig {

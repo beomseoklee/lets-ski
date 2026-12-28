@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { getControlProfile } from '../skier'
-import { generateCourse, getHandling, initialState, MISS_PENALTY, STEP, stepRacer } from './index'
+import { getControlProfile, SKIER_CLASSES } from '../skier'
+import { aiInput, createDriver, generateCourse, getHandling, initialState, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
 
 const course = { ...generateCourse('beginner', 1), center: () => 0, gates: [], obstacles: [], ice: [] }
 const h = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10 }))
@@ -12,8 +12,12 @@ it('checks intermediate x at every crossing once and interpolates the finish', (
   const start = { ...moving, vx: 10 }
   const a = stepRacer(start, idle, h, { ...course, gates })
   expect(a.x).toBeGreaterThan(.1)
-  expect(a).toMatchObject({ nextGate: 2, missed: 1, penalty: MISS_PENALTY })
-  expect(stepRacer(a, idle, h, { ...course, gates }).penalty).toBe(MISS_PENALTY)
+  expect(a).toMatchObject({ nextGate: 2, missed: 1, missSlow: MISS_SLOW })
+  expect(a.speed).toBeCloseTo(start.speed * MISS_SPEED)
+  const recovering = stepRacer(a, idle, h, { ...course, gates })
+  expect(recovering.speed).toBeGreaterThan(a.speed)
+  expect(recovering.missSlow).toBeCloseTo(MISS_SLOW - STEP)
+  expect(recovering.missed).toBe(1)
   const end = stepRacer(start, idle, h, { ...course, length: a.s / 2 })
   expect(end.finishTime).toBeCloseTo(STEP / 2)
   expect(end.x).toBeCloseTo(a.x / 2)
@@ -56,4 +60,25 @@ it('slides farther on ice and returns from deep snow', () => {
   for (let i = 0; i < 60; i++) a = stepRacer(a, idle, h, course)
   expect(a.speed).toBeLessThan(moving.speed * .7)
   expect(a.x).toBeLessThan(course.halfWidth)
+})
+
+it.each(SKIER_CLASSES)('finishes sooner by taking gates than skiing straight on %s', level => {
+  // Isolate gate choice from any accidental collisions or trips into deep snow.
+  const track = { ...generateCourse(level, 19), obstacles: [], ice: [], halfWidth: 30 }
+  const driver = createDriver('master', track, 1)
+  const ability = getHandling(getControlProfile({ speed: 60, balance: 60, turning: 60, stamina: 60 }))
+  function run(straight: boolean) {
+    let state = initialState()
+    while (state.finishTime === null && state.elapsed < TIME_LIMIT) {
+      const steer = straight ? 0 : aiInput(state, ability, track, driver).steer
+      state = stepRacer(state, { ...idle, steer }, ability, track)
+    }
+    expect(state.finishTime).not.toBeNull()
+    return state
+  }
+  const clean = run(false)
+  const straight = run(true)
+  expect(clean.missed).toBe(0)
+  expect(straight.missed).toBeGreaterThan(0)
+  expect(straight.finishTime).toBeGreaterThan(clean.finishTime!)
 })

@@ -28,7 +28,7 @@ export interface RacerState extends Point {
   immunity: number
   nextGate: number // index, also count of gates crossed
   missed: number
-  penalty: number
+  missSlow: number
   elapsed: number
   finishTime: number | null
   dnf: boolean
@@ -49,8 +49,7 @@ export interface Standing {
   name: string
   place: number
   finishTime: number | null
-  penalty: number
-  totalTime: number | null
+  missed: number
   dnf: boolean
 }
 export interface Race {
