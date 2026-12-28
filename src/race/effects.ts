@@ -8,6 +8,7 @@ const { tracks, spray, snow, streak, detail } = e
 
 export function edgeLoad(r: RacerState, braking: boolean) {
   if (r.airborne || r.finishTime !== null) return 0
+  if (r.fall) return Math.sqrt(Math.min(1, r.speed / VIEW.fast))
   const slip = Math.abs(r.vx * Math.cos(r.heading) - r.vs * Math.sin(r.heading))
   return Math.min(1, r.speed / VIEW.fast) * (braking ? 1 : .6 * Math.abs(r.edge) + .4 * Math.min(1, slip / spray.skid))
 }
@@ -45,7 +46,7 @@ function grooves(race: Race) {
 
   function lay(id: number, a: RacerState, b: RacerState) {
     const r = rings[id]!
-    if (a.airborne || b.airborne || b.stumble > a.stumble) {
+    if (a.fall || b.fall || a.airborne || b.airborne || b.stumble > a.stumble) {
       r.joined = false
       r.carry = 0
       return
@@ -103,14 +104,15 @@ function powder(race: Race) {
   }
   function emit(id: number, a: RacerState, b: RacerState, brake: boolean) {
     const emitter = emitters[id]!
-    const braking = !b.airborne && !b.stumble && b.speed > 1 &&
+    const braking = !b.fall && !b.airborne && !b.stumble && b.speed > 1 &&
       (id ? a.speed - b.speed > STEP * spray.brake && a.missed === b.missed : brake)
-    const burst = b.stumble > a.stumble || b.landingImpact > 0 || (braking && !emitter.braking)
+    const fell = b.falls > a.falls
+    const burst = fell || b.stumble > a.stumble || b.landingImpact > 0 || (braking && !emitter.braking)
     emitter.braking = braking
     if (b.airborne || b.finishTime !== null) return
     const load = edgeLoad(b, braking)
     const kick = spray.kick * (burst ? 1 : .22 + .78 * load)
-    emitter.fraction += burst ? spray.burst : spray.rate * STEP * (load + .08 * b.speed / VIEW.fast)
+    emitter.fraction += fell ? spray.fallBurst : burst ? spray.burst : spray.rate * STEP * (load + .08 * b.speed / VIEW.fast)
     const sin = Math.sin(b.heading), cos = Math.cos(b.heading)
     while (emitter.fraction >= 1) {
       emitter.fraction--

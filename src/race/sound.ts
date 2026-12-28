@@ -74,7 +74,7 @@ function graph(ctx: AudioContext) {
     const a = previous.racers[0]!.state, b = current.racers[0]!.state
     if (b.missed > a.missed) tone(audio.miss)
     else if (b.nextGate > a.nextGate) tone(audio.tick)
-    if (b.stumble > a.stumble) tone(audio.thump)
+    if (b.falls > a.falls || b.stumble > a.stumble) tone(audio.thump)
     else if (b.landingImpact > 0) tone(audio.thump, Math.min(audio.thump.gain, .1 + .045 * b.landingImpact))
 
     const speed = Math.min(1, b.speed / VIEW.fast)
@@ -89,13 +89,13 @@ function graph(ctx: AudioContext) {
       }
     }
     const load = edgeLoad(b, brake)
-    scrape(audio.scrape * load, (ice ? audio.ice : audio.edge) * (.65 + .7 * load))
+    scrape(audio.scrape * load, b.fall ? audio.slide : (ice ? audio.ice : audio.edge) * (.65 + .7 * load))
     for (let i = 0; i < rivals.length; i++) {
       const r = current.racers[i + 1]!.state
       const dx = r.x - b.x
       const near = Math.max(0, 1 - Math.hypot(dx, r.s - b.s, r.y - b.y) / audio.earshot)
       const level = r.finishTime !== null ? 0 : .4 * r.speed / VIEW.fast + edgeLoad(r, false)
-      rivals[i]!(audio.rival * near * level, audio.edge + r.speed * 24, Math.tanh(dx / 5))
+      rivals[i]!(audio.rival * near * level, r.fall ? audio.slide : audio.edge + r.speed * 24, Math.tanh(dx / 5))
     }
   }
   function fade(on: boolean) {

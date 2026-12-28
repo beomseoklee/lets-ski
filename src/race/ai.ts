@@ -1,5 +1,5 @@
 import { getControlProfile, type SkierClass } from '../skier'
-import { CLASSES, DRIVER as d, MOTION, OPPONENTS, STEP } from './config'
+import { CLASSES, CONTACT, DRIVER as d, MOTION, OPPONENTS, STEP } from './config'
 import { firstAt } from './course'
 import { getHandling, turnRate } from './handling'
 import { initialState } from './physics'
@@ -34,7 +34,7 @@ export function createOpponents(level: SkierClass, course: Course, seed: number)
   })
 }
 
-export function aiInput(state: RacerState, handling: Handling, course: Course, driver: Driver): Input {
+export function aiInput(state: RacerState, handling: Handling, course: Course, driver: Driver, field: readonly Racer[] = []): Input {
   if (Math.round(state.elapsed / STEP) % driver.reaction) return state.lastInput
   const { s, x, vs, heading, nextGate } = state
   const gate = course.gates[nextGate]
@@ -52,6 +52,10 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
   if (gate && distance < look) {
     aim += (after.x - target) * (look - distance) / (after.s - gate.s)
     ahead = look
+  }
+  if (state.elapsed < CONTACT.grace && field.length) {
+    const lane = x + course.center(s + ahead) - course.center(s)
+    aim += (lane - aim) * (1 - state.elapsed / CONTACT.grace)
   }
   const sight = Math.max(d.minSight, vs * (d.horizon * driver.skill - (plan?.delay ?? 0)))
   const end = Math.min(sight, ahead)
@@ -75,6 +79,21 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
     const detour = p.width / 2 - Math.abs(offset - gap * direct)
     if (detour > 0 && detour < driver.skill * d.margin && gap > vs * d.entry)
       hazards.push({ gap, offset, width: p.width / 2 })
+  }
+  let passing = false
+  const horizon = d.passTime * driver.skill
+  const clearance = 2 * CONTACT.radius + d.passRoom * driver.skill - d.assertive * handling.strength
+  for (const { state: other } of field) {
+    const gap = other.s - s
+    if (gap <= 0 || other.protection || other.dnf || other.finishTime !== null) continue
+    const closing = vs - other.vs
+    if (closing <= 0 || gap > closing * horizon + CONTACT.radius) continue
+    const time = Math.min(horizon, gap / closing)
+    const distance = Math.max(d.minSight, vs * time)
+    const offset = other.x + other.vx * time - x
+    const lateral = Math.abs(offset - direct * distance)
+    if (lateral < clearance) passing = true
+    if (lateral < 2 * clearance) hazards.push({ gap: distance, offset, width: clearance })
   }
   let blocked = false
   const safe = (slope: number) => hazards.every(p => Math.abs(slope * p.gap - p.offset) >= p.width - 1e-6)
@@ -101,6 +120,6 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
   const turn = gate ? Math.abs(Math.atan2(after.x - gate.x, after.s - gate.s) - heading) : 0
   const brake = vs > d.minBrake && (blocked || Math.abs(angle) * vs > rate * ahead ||
     distance < vs * d.brakeAhead && turn > rate * d.entry)
-  const tuck = !brake && state.stamina > (state.tucking ? d.reserve : d.resume) && Math.abs(steer) < d.tuckSteer
+  const tuck = !passing && !brake && Math.abs(steer) < d.tuckSteer && state.stamina > (state.tucking ? d.reserve : d.resume)
   return { steer, tuck, brake }
 }

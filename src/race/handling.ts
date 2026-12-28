@@ -1,3 +1,4 @@
+import { CONTROL } from '../skier'
 import { MOTION as m } from './config'
 import type { ControlProfile, Handling } from './types'
 
@@ -11,6 +12,8 @@ export function getHandling(profile: ControlProfile) {
     tuckGain: m.tuckGain + stability * m.tuckBonus,
     brakePower: m.brakeBase + stability * m.brakeBonus,
     stability,
+    balance: (stability - CONTROL.stability[0]) / (CONTROL.stability[1] - CONTROL.stability[0]),
+    strength: profile.strength,
     stumbleRecovery: m.stumble * (1 - stability),
     staminaDrain,
   }

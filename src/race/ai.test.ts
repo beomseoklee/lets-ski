@@ -158,3 +158,25 @@ it('picks the open side of a cluster and brakes for a closed passage', () => {
   course.halfWidth = 2
   expect(input().brake).toBe(true)
 })
+
+it('plans a pass on the open side of a fallen skier and keeps moving', () => {
+  const course = { ...generateCourse('master', 5), center: () => 0, obstacles: [], features: [], ice: [],
+    gates: [{ s: 60, x: 0, width: 7 }], length: 90 }
+  const driver = createDriver('master', course, 42)
+  driver.targets[0]!.error = 0
+  const h = handling(90)
+  const rival = createOpponents('master', course, 7)[0]!
+  Object.assign(rival.state, { s: 18, fall: { source: 'skier', duration: 2, time: 1 } })
+  for (const side of [-1, 1]) {
+    rival.state.x = .2 * side
+    let state = { ...initialState(), vs: 20, speed: 20 }
+    const decide = () => aiInput(state, h, course, driver, [rival])
+    expect(decide().steer * side).toBeLessThan(0)
+    expect(aiInput(state, h, course, { ...driver, skill: .5 }, [rival]).steer).toBe(0)
+    while (state.s < 20 && state.elapsed < 2) {
+      state = stepRacer(state, decide(), h, course)
+      expect(Math.hypot(state.s - rival.state.s, state.x - rival.state.x)).toBeGreaterThan(.9)
+    }
+    expect(state.s).toBeGreaterThanOrEqual(20)
+  }
+})

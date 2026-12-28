@@ -221,3 +221,16 @@ it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on 
   view.dispose()
   backdrop.dispose()
 })
+
+it('throws a larger snow burst on falling, then trails spray only while sliding', () => {
+  const { data, move } = setup()
+  const visible = () => data('spray', 'color').array.filter((v, i) => i % 4 === 3 && v > 0).length
+  move({ falls: 1, speed: 16, fall: { source: 'skier', time: 0, duration: 2 } })
+  expect(visible()).toBe(e.spray.fallBurst)
+  expect(visible()).toBeGreaterThan(e.spray.burst)
+  move({})
+  expect(visible()).toBeGreaterThan(e.spray.fallBurst)
+  expect(visible()).toBeLessThan(2 * e.spray.fallBurst)
+  for (let i = 0; i < 60; i++) move({ speed: 0 })
+  expect(visible()).toBe(0)
+})

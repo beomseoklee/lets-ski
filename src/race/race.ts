@@ -1,12 +1,13 @@
 import type { SkierClass } from '../skier'
 import { aiInput, createOpponents } from './ai'
-import { COUNTDOWN, STEP, TIME_LIMIT } from './config'
+import { impactRoll, resolveContact } from './contact'
+import { CONTACT as c, COUNTDOWN, STEP, TIME_LIMIT } from './config'
 import { createRng } from './rng'
 import { generateCourse, startLanes } from './course'
 import { getHandling } from './handling'
-import { initialState, stepRacer } from './physics'
+import { fall, initialState, placeRacer, stepRacer } from './physics'
 import { standings } from './standings'
-import type { ControlProfile, Course, Input, Race, Racer } from './types'
+import type { ControlProfile, Input, Race, Racer } from './types'
 
 export interface RaceOptions {
   skierClass: SkierClass
@@ -28,15 +29,17 @@ export function createRace({ skierClass, seed, playerName, playerProfile }: Race
     lanes[j] = lane
   }
   racers.forEach((r, i) => { r.state.x = course.center(0) + lanes[i]! })
-  return { course, racers, phase: 'countdown', countdown: COUNTDOWN, standings: standings(racers) }
+  return { seed, contacts: [], course, racers, phase: 'countdown', countdown: COUNTDOWN, standings: standings(racers) }
 }
 
-function advance(racer: Racer, course: Course, dt: number, playerInput: Input): Racer {
+const finished = (r: Racer) => r.state.dnf || r.state.finishTime !== null
+
+function advance(racer: Racer, race: Race, playerInput: Input): Racer {
   const { state, handling, driver } = racer
-  if (state.dnf || state.finishTime !== null) return racer
-  const input = driver ? aiInput(state, handling, course, driver) : playerInput
-  const next = stepRacer(state, input, handling, course, Math.min(dt, TIME_LIMIT - state.elapsed))
-  // Absorb accumulated tick rounding at the deadline.
+  if (finished(racer)) return racer
+  const input = driver ? aiInput(state, handling, race.course, driver, race.racers) : playerInput
+  const dt = Math.min(STEP, TIME_LIMIT - state.elapsed)
+  const next = stepRacer(state, input, handling, race.course, dt, race.seed, racer.id)
   if (TIME_LIMIT - next.elapsed < 1e-9 && next.finishTime === null) {
     next.elapsed = TIME_LIMIT
     next.dnf = true
@@ -44,18 +47,75 @@ function advance(racer: Racer, course: Course, dt: number, playerInput: Input): 
   return { ...racer, state: next }
 }
 
+function side({ state: r, handling: h }: Racer) {
+  return { s: r.s, x: r.x, vs: r.vs, vx: r.vx, balance: h.balance, strength: h.strength,
+    fallen: !!r.fall, grace: r.elapsed <= c.grace }
+}
+
+function apply(racer: Racer, hit: ReturnType<typeof resolveContact>['a']) {
+  const { state: r, handling: h } = racer
+  r.vs += hit.vs
+  r.vx += hit.vx
+  if (hit.outcome === 'fall') fall(r, h, 'skier')
+  if (hit.outcome === 'wobble') r.stumble = Math.max(r.stumble, c.shake * (1 - h.balance / 2))
+}
+
+function collide(racers: Racer[], race: Race) {
+  const field = racers.filter(r => !finished(r) && !r.state.protection)
+    .sort((a, b) => a.state.s - b.state.s || a.id - b.id)
+  const contacts: number[] = []
+  const diameter = 2 * c.radius
+  for (let i = 0; i < field.length; i++) {
+    const a = field[i]!, u = a.state
+    for (let j = i + 1; j < field.length; j++) {
+      const b = field[j]!, v = b.state
+      const ds = v.s - u.s, dx = v.x - u.x
+      if (ds > diameter + c.release) break
+      if (Math.abs(dx) > diameter + c.release || Math.abs(v.y - u.y) > c.vertical) continue
+      const distance = Math.hypot(ds, dx)
+      const key = Math.min(a.id, b.id) * racers.length + Math.max(a.id, b.id)
+      const open = race.contacts.includes(key)
+      if (distance > diameter + (open ? c.release : 0)) continue
+      contacts.push(key)
+      const down = u.fall || v.fall
+      if (!open) {
+        const tick = Math.round(u.elapsed / STEP)
+        const hit = resolveContact(side(a), side(b), {
+          a: impactRoll(race.seed, tick, a.id, b.id), b: impactRoll(race.seed, tick, b.id, a.id),
+        })
+        apply(a, hit.a)
+        apply(b, hit.b)
+      }
+      if (down || distance > diameter) continue
+      // Separate across the hill so contact can't skip a gate or the finish line.
+      const gap = (Math.sqrt(diameter ** 2 - ds ** 2) - Math.abs(dx)) * (Math.sign(dx) || 1)
+      const total = 2 + a.handling.strength + b.handling.strength
+      u.x -= gap * (1 + b.handling.strength) / total
+      v.x += gap * (1 + a.handling.strength) / total
+      placeRacer(u, race.course)
+      placeRacer(v, race.course)
+    }
+  }
+  return contacts
+}
+
+export function stepField(race: Race, playerInput: Input): Race {
+  if (race.racers.some((r, i) => r.id !== i))
+    race = { ...race, racers: [...race.racers].sort((a, b) => a.id - b.id) }
+  const racers = race.racers.map(r => advance(r, race, playerInput))
+  const contacts = collide(racers, race)
+  return { ...race, racers, contacts, standings: standings(racers) }
+}
+
 // Call once per fixed tick. All inputs and prior snapshots remain reusable.
-export function stepRace(race: Race, playerInput: Input, dt = STEP): Race {
-  if (race.phase === 'finished' || dt <= 0) return race
+export function stepRace(race: Race, playerInput: Input): Race {
+  if (race.phase === 'finished') return race
   if (race.phase === 'countdown') {
-    const remaining = race.countdown - dt
+    const remaining = race.countdown - STEP
     return remaining > 1e-9 ? { ...race, countdown: remaining } : { ...race, phase: 'racing', countdown: 0 }
   }
-  const tick = (field: Racer[]) => field.map(r => advance(r, race.course, dt, playerInput))
-  const finished = (r: Racer) => r.state.dnf || r.state.finishTime !== null
-  let racers = tick(race.racers)
-  const done = finished(racers[0]!)
-  // Resolve the remaining shared ticks before returning the prize standings.
-  while (done && !racers.every(finished)) racers = tick(racers)
-  return { ...race, racers, standings: standings(racers), phase: done ? 'finished' : 'racing' }
+  let next = stepField(race, playerInput)
+  if (!finished(next.racers[0]!)) return next
+  while (!next.racers.every(finished)) next = stepField(next, playerInput)
+  return { ...next, phase: 'finished' }
 }

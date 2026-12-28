@@ -1,4 +1,4 @@
-import { MOTION, TERRAIN } from './config'
+import { CONTACT as c, MOTION, TERRAIN } from './config'
 import { firstAt } from './course'
 import type { Course, Obstacle, Point, RacerState } from './types'
 
@@ -62,4 +62,47 @@ export function findImpact(a: RacerState, b: RacerState, course: Course) {
     impact = { obstacle: o, speed: Math.hypot(b.vs, b.vx, b.vy), angle: hit.angle }
   }
   return impact
+}
+
+interface Side extends Point {
+  vs: number
+  vx: number
+  balance: number
+  strength: number
+  fallen?: boolean
+  grace?: boolean
+}
+
+// Integer avalanche, keyed by ordered bibs so each side gets its own sample.
+export function impactRoll(seed: number, tick: number, id: number, other: number) {
+  let h = seed ^ Math.imul(tick, 0x9e3779b1) ^ Math.imul(id, 0x85ebca6b) ^ Math.imul(other, 0xc2b2ae35)
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32
+}
+
+export function fallChance(side: Pick<Side, 'balance' | 'strength'>, impact: number, { light, hard }: typeof c.skier) {
+  const t = Math.max(0, Math.min(1, (impact - light) / (hard - light)))
+  return t * t * (3 - 2 * t) * (1 - c.balanceSave * side.balance ** 2 - c.strengthSave * side.strength)
+}
+
+export function resolveContact(a: Side, b: Side, roll: { a: number, b: number }) {
+  const ds = b.s - a.s, dx = b.x - a.x
+  const vs = a.vs - b.vs, vx = a.vx - b.vx
+  const distance = Math.hypot(ds, dx)
+  const speed = Math.hypot(vs, vx) || 1
+  const ns = distance ? ds / distance : vs / speed
+  const nx = distance ? dx / distance : vx / speed
+  const closing = Math.max(0, vs * ns + vx * nx)
+  const gentle = a.grace || b.grace
+  const down = a.fallen || b.fallen
+  function side(self: Side, other: Side, sign: number, sample: number) {
+    const share = (1 + other.strength) / (2 + (a.strength + b.strength))
+    const impact = closing * (1 + c.restitution) * share
+    const push = down ? 0 : gentle ? Math.min(c.gentle, closing) * share : impact
+    const chance = gentle || down ? 0 : fallChance(self, impact, c.skier)
+    const outcome = gentle || self.fallen || impact < c.skier.light ? 'none' : sample < chance ? 'fall' : 'wobble'
+    return { vs: sign * push * ns || 0, vx: sign * push * nx || 0, impact, chance, outcome } as const
+  }
+  return { closing, a: side(a, b, -1, roll.a), b: side(b, a, 1, roll.b) }
 }

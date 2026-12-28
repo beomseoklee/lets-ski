@@ -292,8 +292,8 @@ it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible
   race.racers[2]!.state.s = player.s + 300
   race.racers[3]!.state.s = player.s - 10
   const scene = check(false)
-  const body = scene.getObjectByName('skier-1')!.children[0]!
-  const material = (body.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>).material
+  const body = scene.getObjectByName('skier-1')!.getObjectByName('torso')!
+  const material = (body.children.find(child => child instanceof T.Mesh) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>).material
   const wobble = body.rotation.z
   expect(wobble).not.toBe(0)
   expect(material.transparent).toBe(true)
@@ -367,5 +367,34 @@ it('keeps an airborne skier above the shadow and the valley at a fixed elevation
     expect(shadow.position.y).toBeGreaterThan(y)
     expect(shadow.position.y).toBeLessThan(y + .05)
   }
+  view.dispose()
+})
+
+it('tumbles around the hips, lies prone and pushes up without rolling the chase camera', () => {
+  const race = createRace({ skierClass: 'beginner', seed: 5, playerName: 'Ada',
+    playerProfile: getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10, strength: 10 }) })
+  const view = createScene(document.createElement('div'), race)
+  const state = race.racers[0]!.state
+  const draw = (time: number) => {
+    state.fall = { time, duration: 2, source: 'skier' }
+    view.draw(race, race, 1, 1 / 60)
+    const [scene, camera] = render.mock.lastCall!
+    expect(camera.rotation.z).toBeCloseTo(0)
+    return scene.getObjectByName('hips')!
+  }
+  expect(draw(.35).rotation.x).toBeLessThan(-Math.PI)
+  expect(draw(1).position.y).toBeCloseTo(VIEW.prone)
+  expect(Math.cos(draw(1).rotation.x)).toBeCloseTo(0)
+  expect(draw(1.8).position.y).toBeGreaterThan(VIEW.prone)
+  state.fall = null
+  state.protection = 2
+  view.draw(race, race, 1, 1 / 60)
+  const [scene] = render.mock.lastCall!
+  expect(scene.getObjectByName('hips')!.rotation.x).toBeCloseTo(0)
+  const shadow = scene.getObjectByName('shadow-0') as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>
+  const faded = shadow.material.opacity
+  state.protection = 0
+  view.draw(race, race, 1, 1 / 60)
+  expect(shadow.material.opacity).toBeGreaterThan(faded)
   view.dispose()
 })

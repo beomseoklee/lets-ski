@@ -63,6 +63,7 @@
   .race-stats > div:first-child { align-items: flex-start }
   .race-stats > div:last-child { align-items: flex-end }
   .race-results { table-layout: fixed }
+  .race-results :is(th,td):last-child { display: none }
   .race-results :is(th,td) { padding: .25rem .1rem }
   .race .panel { padding: .6rem }
 }

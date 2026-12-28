@@ -50,7 +50,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     const projection = new T.Matrix4()
     // Project the skier silhouettes in world coordinates, ignoring depth for overlap.
-    function updateOverlap() {
+    function updateOverlap(current: Race) {
       camera.updateMatrix()
       projection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix)
       for (let i = 0; i < models.length; i++) {
@@ -60,7 +60,8 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
         bounds.max.set(x + .55, y + 2, z + .55)
         bounds.applyMatrix4(projection)
         bounds.min.z = bounds.max.z = 0
-        if (i) setOverlap(z < camera.position.z && bounds.intersectsBox(models[0]!.bounds))
+        const protectedSkier = current.racers[i]!.state.protection > 0
+        setOverlap(protectedSkier || i > 0 && z < camera.position.z && bounds.intersectsBox(models[0]!.bounds))
       }
     }
     const lerp = T.MathUtils.lerp
@@ -81,12 +82,13 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     function draw(previous: Race, current: Race, alpha: number, dt: number) {
       const player = models[0]!.root.position
       for (let i = 0; i < models.length; i++) {
-        const { root, body, shadow, crouch } = models[i]!
+        const { root, body, shadow, crouch, pose } = models[i]!
         const a = previous.racers[i]!.state
         const b = current.racers[i]!.state
         const edge = lerp(a.edge, b.edge, alpha)
         const tuck = lerp(+a.tucking, +b.tucking, alpha)
-        const fall = Math.min(1, lerp(a.stumble, b.stumble, alpha) * 5)
+        root.visible = shadow.visible = b.finishTime === null && !b.dnf
+        const shake = Math.min(1, lerp(a.stumble, b.stumble, alpha) * 5)
         const s = lerp(a.s, b.s, alpha)
         const x = lerp(a.x, b.x, alpha)
         const heading = lerp(a.heading, b.heading, alpha)
@@ -102,12 +104,14 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
         right.crossVectors(normal, back).normalize()
         normal.crossVectors(back, right)
         root.quaternion.setFromRotationMatrix(basis.makeBasis(right, normal, back))
-        const wobble = b.missSlow && !reducedMotion?.matches ? .38 * Math.sin(b.elapsed * 22) : 0
+        const wobble = reducedMotion?.matches ? 0 : v.wobble * Math.max(shake, b.missSlow) * Math.sin(b.elapsed * v.flail)
         const lean = edge * Math.min(v.lean, b.speed / v.fast)
-        body.rotation.z = wobble - lean - right.y + fall * (1 + .35 * Math.sin(b.elapsed * 28))
+        body.rotation.z = wobble - lean - right.y
         body.rotation.x = -Math.atan(grade) * .75 - .23 - tuck * .84 - (air ? .42 : 0)
         const flex = air ? v.airCrouch : Math.min(v.bumpCrouch, Math.abs(a.vy - b.vy) * .2)
-        crouch(damp(body.position.y, .78 - tuck * .13 - fall * .24 - flex, v.flex, dt))
+        crouch(damp(body.position.y, .78 - tuck * .13 - shake * .24 - flex, v.flex, dt))
+        const fall = b.fall && { ...b.fall, time: lerp(a.fall?.time ?? 0, b.fall.time, alpha) }
+        pose(fall, wobble, !!reducedMotion?.matches)
       }
       const state = current.racers[0]!.state
       markGate(state.nextGate)
@@ -142,7 +146,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       horizon.position.set(pos.x, textures?.backdrop ? 0 : pos.y, pos.z)
       horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
       effects.draw(pos, state, !!reducedMotion?.matches)
-      updateOverlap()
+      updateOverlap(current)
       renderer.render(scene, camera)
     }
     return { resize, draw, step: effects.step, dispose }

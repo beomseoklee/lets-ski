@@ -1,8 +1,8 @@
 import * as T from 'three'
 import type { RaceTextures } from './art'
-import { EFFECTS, MOUNTAIN as m, TERRAIN, VIEW } from './config'
+import { CONTACT, EFFECTS, MOUNTAIN as m, TERRAIN, VIEW } from './config'
 import { createRng } from './rng'
-import type { Course } from './types'
+import type { Course, RacerState } from './types'
 
 // Replace the primitives here with local model parts or textured meshes.
 // Keep the ski contact point at the origin, facing -Z, and preserve the
@@ -15,10 +15,18 @@ const suits = [0xf0201a, 0x0958d4, 0x388646, 0xf2b90c, 0x7135be, 0x07889c, 0x805
 export function skier(id: number) {
   const root = new T.Group()
   const body = new T.Group()
-  root.add(body)
+  const hips = new T.Group()
+  hips.name = 'hips'
+  const figure = new T.Group()
+  root.add(hips)
+  hips.add(figure)
+  hips.position.y = .78
+  figure.position.y = -.78
+  body.name = 'torso'
+  figure.add(body)
   body.position.y = .78
   const materials: T.MeshStandardMaterial[] = []
-  const legs: { shin: T.Mesh, thigh: T.Mesh }[] = []
+  const limbs: { side: number, arm: T.Group, ski: T.Group, shin: T.Mesh, thigh: T.Mesh }[] = []
   const suit = suits[id]!
   const playerNavy = 0x1f2f5e
   const kit = id === 0
@@ -36,17 +44,23 @@ export function skier(id: number) {
   }
   for (const side of [-1, 1]) {
     const x = side * .19
-    part(root, kit.ski, x, .04, 0, .13, .06, 1.97)
-    part(root, suit, x, .08, -.96, .13, .06, .26).rotation.x = .35
-    part(root, kit.accent, x, .08, .75, .13, .03, .45)
-    part(root, kit.boot, x, .18, 0, .18, .24, .36)
-    const shin = part(root, kit.shin, x, .39, -.08, .19, .42, .21)
-    const thigh = part(root, kit.trim, x * .8, .68, -.04, .22, .44, .24)
-    legs.push({ shin, thigh })
-    part(body, suit, side * .33, .35, -.03, .17, .51, .19).rotation.z = side * .32
-    part(body, kit.trim, side * .42, .12, -.1, .17, .2, .22, true)
-    part(body, navy, side * .42, -.2, .49, .035, 1.45, .035).rotation.x = -1.05
-    part(body, suit, side * .42, -.5, 1, .14, .04, .14).rotation.x = -1.05
+    const ski = new T.Group()
+    ski.position.x = x
+    figure.add(ski)
+    part(ski, kit.ski, 0, .04, 0, .13, .06, 1.97)
+    part(ski, suit, 0, .08, -.96, .13, .06, .26).rotation.x = .35
+    part(ski, kit.accent, 0, .08, .75, .13, .03, .45)
+    part(ski, kit.boot, 0, .18, 0, .18, .24, .36)
+    const shin = part(figure, kit.shin, x, .39, -.08, .19, .42, .21)
+    const thigh = part(figure, kit.trim, x * .8, .68, -.04, .22, .44, .24)
+    const arm = new T.Group()
+    arm.position.set(side * .26, .58, 0)
+    body.add(arm)
+    limbs.push({ side, shin, thigh, ski, arm })
+    part(arm, suit, side * .07, -.23, -.03, .17, .51, .19).rotation.z = side * .32
+    part(arm, kit.trim, side * .16, -.46, -.1, .17, .2, .22, true)
+    part(arm, navy, side * .16, -.78, .49, .035, 1.45, .035).rotation.x = -1.05
+    part(arm, suit, side * .16, -1.08, 1, .14, .04, .14).rotation.x = -1.05
   }
   part(body, suit, 0, .31, 0, .53, .7, .39)
   part(body, snow, 0, .46, 0, .55, .115, .4)
@@ -61,13 +75,35 @@ export function skier(id: number) {
   function crouch(height: number) {
     body.position.y = height
     const bend = .78 - height
-    for (const { shin, thigh } of legs) {
+    for (const { shin, thigh } of limbs) {
       shin.rotation.x = -.42 - bend
       thigh.rotation.x = .55 + bend * 2
       thigh.position.y = .68 - bend * .65
     }
   }
   crouch(.78)
+  function pose(fall: RacerState['fall'], wobble: number, reduced: boolean) {
+    const { smoothstep, lerp } = T.MathUtils
+    const roll = fall ? smoothstep(fall.time, 0, CONTACT.tumble) : 0
+    const rise = fall ? smoothstep(fall.time, fall.duration - CONTACT.rise, fall.duration) : 0
+    const down = roll * (1 - rise)
+    const kick = reduced ? 0 : Math.sin(roll * Math.PI)
+    const flail = kick * Math.sin(roll * VIEW.flail * CONTACT.tumble)
+    const push = Math.sin(rise * Math.PI)
+    // Pitch around the hips. Keep the skis clear as the boots go overhead.
+    hips.rotation.x = -Math.PI * (.5 * down + (reduced ? 0 : 2 * roll))
+    hips.rotation.z = kick * VIEW.twist
+    hips.position.y = lerp(.78, VIEW.prone, down) + kick * VIEW.tumbleLift
+    body.rotation.x = body.rotation.x * (1 - down) + push * .35
+    body.rotation.z *= 1 - down
+    for (const { arm, side, ski, shin } of limbs) {
+      arm.rotation.z = side * (down * 1.1 + kick - push * .45) + flail + wobble
+      arm.rotation.x = side * (flail + wobble) + down * .55 + push
+      shin.rotation.x += side * flail * .4
+      ski.rotation.x = down * Math.PI / 2 + side * flail * VIEW.twist
+      ski.rotation.y = side * down * VIEW.splay
+    }
+  }
   let fading = false
   function setOverlap(overlap: boolean) {
     if (overlap === fading) return
@@ -81,7 +117,7 @@ export function skier(id: number) {
     }
     shadow.material.opacity = overlap ? .07 : .22
   }
-  return { root, body, shadow, crouch, setOverlap }
+  return { root, body, shadow, crouch, pose, setOverlap }
 }
 
 const valley = EFFECTS.valley

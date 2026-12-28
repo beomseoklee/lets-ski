@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { COUNTDOWN, createRace, standings, START_SPACING, STEP, stepRace, TIME_LIMIT } from './index'
+import { CONTACT, COUNTDOWN, createRace, fall, standings, START_SPACING, STEP, stepField, stepRace, TIME_LIMIT } from './index'
 
 const options = {
   skierClass: 'beginner', seed: 19, playerName: 'Ada',
@@ -32,29 +32,109 @@ it.each(SKIER_CLASSES)('starts all eight on one tick in seeded lanes on %s', ski
   expect(race.racers.every(r => r.state.elapsed === STEP && r.state.s > 0)).toBe(true)
 })
 
-it.each(SKIER_CLASSES)('resolves the same field as normal ticks with different player input on %s', skierClass => {
-  let race = createRace({ ...options, skierClass })
+it.each(SKIER_CLASSES)('replays the entire interacting field independently of array order on %s', skierClass => {
+  const start = createRace({ ...options, skierClass })
+  start.phase = 'racing'
+  const run = (reverse: boolean) => {
+    let race = start
+    while (race.phase !== 'finished') {
+      if (reverse) race = { ...race, racers: [...race.racers].reverse() }
+      race = stepRace(race, { ...idle, tuck: true })
+    }
+    return race
+  }
+  const final = run(false)
+  expect(run(true)).toEqual(final)
+  expect(run(false)).toEqual(final)
+  expect(start.racers.every(r => !r.state.elapsed && !r.state.falls)).toBe(true)
+  expect(stepRace(final, idle)).toBe(final)
+})
+
+function pair(elapsed = 5) {
+  const race = createRace(options)
   race.phase = 'racing'
-  const early = createRace({ ...options, skierClass })
-  early.phase = 'racing'
-  Object.assign(early.racers[0]!.state, { s: early.course.length - .1, vs: 12, speed: 12 })
-  const end = stepRace(early, idle)
+  race.course.obstacles = []
+  race.course.ice = []
+  race.course.gates = []
+  race.course.center = () => 0
+  race.course.surface = () => ({ y: 0, ds: 0, dx: 0 })
+  race.racers.forEach((r, i) => {
+    if (r.driver) r.driver.reaction = 7
+    r.handling = { ...r.handling, balance: 0, strength: 0 }
+    Object.assign(r.state, { elapsed, x: i === 1 ? .8 : i * 2, s: 10, vs: 10, speed: 10 })
+  })
+  race.racers[0]!.state.vx = 6
+  return race
+}
+
+it('knocks down both skiers on a crossing hit, resolving a rub once until they separate', () => {
+  const race = pair()
+  const hit = stepRace(race, idle)
+  const rival = hit.racers[1]!.state
+  expect(rival.vx).toBeGreaterThan(0)
+  expect(rival.fall?.source).toBe('skier')
+  expect(hit.racers[0]!.state.falls).toBe(1)
+  expect(rival.x - hit.racers[0]!.state.x).toBeCloseTo(2 * CONTACT.radius)
+  expect(race.racers[1]!.state.vx).toBe(0)
+  const passing = pair()
+  passing.racers[0]!.state.x = -3
+  expect(stepRace(passing, idle).racers[1]!.state.falls).toBe(0)
+
+  const rubbing = pair()
+  rubbing.racers[0]!.state.vx = .1
+  const first = stepRace(rubbing, idle)
+  expect(first.contacts).toHaveLength(1)
+  first.racers[0]!.state.vx = 6
+  const again = stepRace(first, idle)
+  expect(again.contacts).toEqual(first.contacts)
+  expect(again.racers[1]!.state.vx).toBeLessThan(.1)
+  expect(again.racers[1]!.state.falls).toBe(0)
+  again.racers[0]!.state.x = -2
+  const separated = stepRace(again, idle)
+  expect(separated.contacts).toHaveLength(0)
+  separated.racers[0]!.state.x = .1
+  expect(stepRace(separated, idle).racers[1]!.state.falls).toBe(1)
+})
+
+it('uses gentle starts, ignores protected racers and only wobbles on hitting a fallen rival', () => {
+  const launch = stepRace(pair(CONTACT.grace - STEP), idle)
+  expect(launch.racers[1]!.state.vx).toBeGreaterThan(0)
+  expect(launch.racers[1]!.state.vx).toBeLessThan(CONTACT.gentle)
+  expect(launch.racers.every(r => !r.state.falls && !r.state.stumble)).toBe(true)
+  const race = pair()
+  const rival = race.racers[1]!
+  rival.state.protection = 1
+  const through = stepRace(race, idle)
+  expect(through.contacts).toHaveLength(0)
+  expect(through.racers[1]!.state).toMatchObject({ x: .8, vx: 0, falls: 0 })
+  rival.state.protection = 0
+  fall(rival.state, rival.handling, 'obstacle')
+  rival.state.fall!.time = 1
+  const down = stepRace(race, idle)
+  expect(down.racers[0]!.state.stumble).toBeGreaterThan(0)
+  expect(down.racers[0]!.state.falls).toBe(0)
+  expect(down.racers[1]!.state).toMatchObject({ x: .8, vx: 0, falls: 1 })
+})
+
+it('slides across the line, leaves contact and resolves the remaining field on the same ticks', () => {
+  const race = createRace(options)
+  race.phase = 'racing'
+  const player = race.racers[0]!
+  Object.assign(player.state, { s: race.course.length - .1, speed: 12, vs: 12, elapsed: 5 })
+  fall(player.state, player.handling, 'skier')
+  Object.assign(race.racers[1]!.state, { s: player.state.s - .25, x: player.state.x, speed: 12, vs: 12, elapsed: 5 })
+  const end = stepRace(race, idle)
+  let live = stepField(race, idle)
+  const crossed = live.racers[0]!.state
+  expect(crossed.finishTime).not.toBeNull()
+  expect(crossed.falls).toBe(1)
+  expect(crossed.fall).not.toBeNull()
+  expect(live.contacts).toHaveLength(0)
+  while (live.racers.some(r => !r.state.finishTime && !r.state.dnf)) live = stepField(live, idle)
+  expect(live.racers[0]!.state).toBe(crossed)
+  expect(end.racers).toEqual(live.racers)
+  expect(end.standings).toEqual(live.standings)
   expect(end.phase).toBe('finished')
-  expect(early.racers[1]!.state.s).toBe(0)
-  expect(stepRace(end, idle)).toBe(end)
-
-  // Keep the player on course so every computer finishes in real time.
-  const brake = { steer: 1, tuck: false, brake: true }
-  while (race.phase === 'racing' && race.racers.some(r => r.driver && r.state.finishTime === null))
-    race = stepRace(race, brake)
-  expect(race.phase).toBe('racing')
-  expect(end.racers.slice(1)).toEqual(race.racers.slice(1))
-
-  let moving = createRace({ ...options, skierClass })
-  const tuck = { ...idle, tuck: true }
-  while (moving.phase !== 'finished') moving = stepRace(moving, tuck)
-  expect(moving.racers[0]!.state.s).toBeGreaterThan(race.racers[0]!.state.s)
-  expect(moving.racers.slice(1)).toEqual(race.racers.slice(1))
 })
 
 it.each(SKIER_CLASSES)('orders finishers by crossing time including missed gates on %s', skierClass => {

@@ -4,6 +4,7 @@ import { renderCompete } from '../ui/compete'
 import * as artModule from './art'
 import * as mountModule from './mount'
 import { TIME_LIMIT } from './config'
+import { createHud } from './hud'
 import type { Race } from './types'
 
 const frames = new Map<number, FrameRequestCallback>()
@@ -55,6 +56,7 @@ function setup() {
       if (result) {
         race.phase = 'racing'
         const state = race.racers[0]!.state
+        state.falls = 2
         if (result === 'dnf') state.elapsed = TIME_LIMIT - .01
         else Object.assign(state, { elapsed: result === 'last' ? 210 : 30, s: race.course.length - .01, vs: 12, speed: 12 })
       }
@@ -132,7 +134,8 @@ it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, incl
   expect(options.store.get(skier.id)).toMatchObject({ skier: { money: skier.money + prizeMoney } })
   expect(host.textContent).toContain(prizeMoney ? 'Paid' : 'No prize paid')
   expect([...host.querySelectorAll('th')].map(cell => cell.textContent))
-    .toEqual(['Place', 'Name', 'Time', 'Gap', 'Missed gates'])
+    .toEqual(['Place', 'Name', 'Time', 'Gap', 'Missed gates', 'Falls'])
+  expect(host.querySelector('.race-player td:last-child')?.textContent).toBe('2')
   expect(document.activeElement).toBe(host.querySelector('h3'))
   expect(focus).toHaveBeenCalledWith({ preventScroll: true })
   expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
@@ -271,4 +274,26 @@ it('calls out the lost speed only while recovering and keeps the field labelled'
   tick(17)
   expect(host.querySelector('.race-miss')).toBeNull()
   expect(host.textContent).not.toContain('Missed gate!')
+})
+
+it('retains short collision and obstacle notices across skipped draw ticks', () => {
+  const { start, scene } = setup()
+  start()
+  const race = scene.draw.mock.lastCall![1] as Race
+  race.countdown = 0
+  const hud = createHud(race)
+  const player = race.racers[0]!
+  const state = player.state
+  const notice = hud.viewport.querySelector('.race-notice')!
+  function check(changes: Partial<typeof state>, text: string) {
+    const next = { ...race, racers: [{ ...player, state: { ...state, ...changes } }, ...race.racers.slice(1)] }
+    hud.step(race, next)
+    hud.step(next, next)
+    hud.update(next, false)
+    expect(notice.textContent).toBe(text)
+  }
+  check({ stumble: .2 }, 'Wobble')
+  check({ falls: 1, fall: { source: 'skier', time: 0, duration: 2 } }, 'Collision! You fell')
+  const obstacle = { s: 1, x: 0, radius: 1, kind: 'rock', solid: true, hardness: 1, height: 2 } as const
+  check({ impact: { obstacle, speed: 12, angle: 0 } }, 'You hit a rock')
 })

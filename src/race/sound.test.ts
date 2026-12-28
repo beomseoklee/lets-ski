@@ -134,6 +134,14 @@ it('synthesises distinct cues and responds to speed, tuck, air, ice, edge and ne
   Object.assign(player, { landingImpact: 0, stumble: 1, missed: 1 })
   step()
   expect(tones().slice(-4)).toEqual([audio.tick.hz, audio.thump.hz, audio.miss.hz, audio.thump.hz])
+  Object.assign(player, { falls: 1, fall: { source: 'skier', time: 0, duration: 2 }, stumble: 0, missed: 0, nextGate: 0 })
+  step()
+  expect(tones().at(-1)).toBe(audio.thump.hz)
+  expect(pitch(1)).toBe(audio.slide)
+  expect(gain(2)).toBeGreaterThan(0)
+  player.speed = 0
+  sound.step(current, current, false)
+  expect(gain(2)).toBe(0)
   for (const oscillator of ctx.createOscillator.mock.results) {
     expect(oscillator.value.start).toHaveBeenCalledOnce()
     expect(oscillator.value.stop.mock.lastCall[0]).toBeGreaterThan(ctx.currentTime)

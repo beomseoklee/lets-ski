@@ -11,7 +11,9 @@ Even at $10 per finish, fifteen races pay for your first coaching session.
 
 Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear orange and a gold helmet. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
 
-Ski between the flags marked with yellow arrows. Missing a gate immediately cuts your speed to 40%. Ice reduces grip, and hitting a tree or rock costs speed and control.
+Ski between the flags marked with yellow arrows. Missing a gate immediately cuts your speed to 40%. Ice reduces grip. A glancing hit can make you wobble, and a hard collision or landing can knock you down.
+
+Contact is gentle for the first three seconds. After that, give other skiers room to turn and steer around anyone who has fallen. Strength helps you hold your line. Balance helps you stay upright, and both help you get up faster. After a fall, you slide, stop and get up automatically. While faded, you can pass through other skiers for two seconds. Trees, rocks, stumps and logs still block you.
 
 - Steer with **← / →** or **A / D**. Release early to allow for slide.
 - Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.

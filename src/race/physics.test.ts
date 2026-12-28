@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { addRelief } from './terrain'
-import { TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
+import { CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
 
 function plane(pitch: number) {
   const ds = -Math.tan(pitch * Math.PI / 180)
@@ -35,7 +35,7 @@ it('checks intermediate x at every crossing once and interpolates the finish', (
   expect(stepRacer(end, idle, h, course)).toBe(end)
 })
 
-it('pushes a stopped racer clear and restores control before immunity expires', () => {
+it('pushes a stopped racer clear and restores control after a light stumble', () => {
   const rock = { s: 0, x: 0, radius: 1, kind: 'rock' as const, solid: true as const, hardness: 1, height: 2 }
   const track = { ...course, obstacles: [rock] }
   const hit = stepRacer(moving, idle, h, track)
@@ -44,12 +44,14 @@ it('pushes a stopped racer clear and restores control before immunity expires', 
   const turn = { ...idle, steer: 1 }
   expect(stepRacer(hit, turn, h, track).edge).toBe(0)
   let a = stepRacer(initialState(), idle, h, track)
+  expect(a.stumble).toBeGreaterThan(0)
   for (let i = 0; i < 120 && a.stumble > 0; i++) a = stepRacer(a, idle, h, track)
-  expect(a.immunity).toBeGreaterThan(0)
+  expect(a.stumble).toBe(0)
+  expect(a.falls).toBe(0)
   expect(stepRacer(a, turn, h, track).edge).toBeGreaterThan(0)
   for (let i = 0; i < 300; i++) a = stepRacer(a, idle, h, track)
   expect(a.s).toBeGreaterThan(20)
-  expect(a.immunity).toBe(0)
+  expect(a.protection).toBe(0)
 })
 
 it('trades stamina and steering for tuck speed and slows on braking or exhaustion', () => {
@@ -227,4 +229,70 @@ it.each(['ramp', 'moguls'])('launches from %s and lands in the reserved distance
   expect(state.landingImpact).toBeGreaterThan(0)
   expect(state.s).toBeLessThan(p.s + p.length / 2 + TERRAIN.landing)
   expect(state.impact).toBeNull()
+})
+
+it('tumbles without steering, lies still, gets up sooner with training and regains control under protection', () => {
+  for (const [balance, strength, seconds] of [[0, 0, 2.6], [1, 0, 1.65], [1, 1, 1.5]] as const) {
+    const handling = { ...h, balance, strength }
+    let state = { ...moving, elapsed: 4 }
+    fall(state, handling, 'skier')
+    const turn = { steer: 1, tuck: true, brake: false }
+    const first = stepRacer(state, turn, handling, course)
+    expect(first.s).toBeGreaterThan(state.s)
+    expect(first.speed).toBeLessThan(state.speed)
+    expect(first.edge).toBe(0)
+    expect(first.tucking).toBe(false)
+    expect(state.fall!.time).toBe(0)
+    for (let i = 0; i < 45; i++) state = stepRacer(state, turn, handling, course)
+    expect(state.speed).toBe(0)
+    const stopped = state.s
+    while (state.fall && state.elapsed < 8) state = stepRacer(state, turn, handling, course)
+    expect(state.elapsed - 4).toBeCloseTo(seconds, 1)
+    expect(state.s).toBe(stopped)
+    expect(state.protection).toBeCloseTo(2)
+    state = stepRacer(state, turn, handling, course)
+    expect(state.edge).toBeGreaterThan(0)
+    expect(state.s).toBeGreaterThan(stopped)
+    for (let i = 0; i < CONTACT.protection / STEP; i++) state = stepRacer(state, idle, handling, course)
+    expect(state.protection).toBe(0)
+    expect(state.falls).toBe(1)
+  }
+})
+
+it('falls on hard rock and hard landings, respects hardness and clears clustered solids even under protection', () => {
+  const rock = { s: 1.4, x: 0, radius: 1, kind: 'rock', solid: true, hardness: 1, height: 2 } as const
+  const track = { ...course, obstacles: [rock, { ...rock, x: 2 }, { ...rock, s: 2, x: 4 }] }
+  const start = { ...moving, elapsed: 5 }
+  const basic = { ...h, balance: 0, strength: 0 }
+  let hit = stepRacer(start, idle, basic, track)
+  expect(hit.fall?.source).toBe('obstacle')
+  const brush = stepRacer(start, idle, basic, { ...track, obstacles: [{ ...rock, hardness: .1 }] })
+  expect(brush.stumble).toBeGreaterThan(0)
+  expect(brush.fall).toBeNull()
+  const protectedHit = stepRacer({ ...start, protection: 1 }, idle, basic, track)
+  expect(protectedHit.fall).toBeNull()
+  expect(protectedHit.speed).toBeLessThan(moving.speed / 2)
+  expect(findImpact(protectedHit, protectedHit, track)).toBeNull()
+  for (let i = 0; i < 360; i++) {
+    expect(findImpact(hit, hit, track)).toBeNull()
+    hit = stepRacer(hit, idle, basic, track)
+  }
+  expect(hit.falls).toBe(1)
+  expect(hit.s).toBeGreaterThan(10)
+  const jump = { ...start, airborne: true, y: .01, vy: -20 }
+  expect(stepRacer(jump, idle, basic, course).fall?.source).toBe('landing')
+  expect(stepRacer({ ...jump, protection: 1 }, idle, basic, course).fall).toBeNull()
+  expect(stepRacer({ ...jump, vy: -8 }, idle, basic, course).fall).toBeNull()
+})
+
+it('clears a solid immediately when landing inside its footprint', () => {
+  const log = { kind: 'log', s: .2, x: 0, height: .4, radius: .3, solid: true, hardness: .7,
+    axis: { s: 0, x: 2 } } as const
+  const track = { ...plane(0), obstacles: [log] }
+  const state = { ...moving, airborne: true, y: .41, vy: -30, elapsed: 5 }
+  const next = stepRacer(state, idle, { ...h, balance: 0, strength: 0 }, track)
+  expect(next.fall?.source).toBe('landing')
+  expect(next.airborne).toBe(false)
+  expect(next.impact?.obstacle).toBe(log)
+  expect(findImpact(next, next, track)).toBeNull()
 })

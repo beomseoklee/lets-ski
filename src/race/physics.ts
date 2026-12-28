@@ -1,7 +1,7 @@
-import { MISS_SLOW, MISS_SPEED, MOTION as m, STEP } from './config'
-import { findImpact } from './contact'
+import { CONTACT as c, MISS_SLOW, MISS_SPEED, MOTION as m, STEP } from './config'
+import { fallChance, findImpact, impactRoll } from './contact'
 import { turnRate } from './handling'
-import type { Course, Handling, Input, RacerState } from './types'
+import type { Course, Handling, Input, Obstacle, RacerState } from './types'
 
 const maxHeading = m.maxHeading * Math.PI / 180
 const reference = m.gravity * Math.sin(m.referencePitch * Math.PI / 180) - m.glide
@@ -11,7 +11,7 @@ export function initialState(): RacerState {
   return {
     s: 0, x: 0, y: 0, speed: 0, vs: 0, vx: 0, vy: 0, heading: 0, airborne: false, landingImpact: 0,
     lastInput: { steer: 0, tuck: false, brake: false }, impact: null,
-    edge: 0, stamina: m.stamina, tucking: false, stumble: 0, immunity: 0,
+    edge: 0, stamina: m.stamina, tucking: false, stumble: 0, falls: 0, fall: null, protection: 0,
     nextGate: 0, missed: 0, missSlow: 0, elapsed: 0, finishTime: null, dnf: false,
   }
 }
@@ -92,10 +92,72 @@ function fly(r: RacerState, course: Course, h: Handling, dt: number) {
   slow(r, Math.max(0, 1 - m.landingLoss * Math.max(0, r.landingImpact - m.softLanding)))
 }
 
-export function stepRacer(state: RacerState, input: Input, handling: Handling, course: Course, dt = STEP): RacerState {
+export function fall(r: RacerState, h: Handling, source: NonNullable<RacerState['fall']>['source']) {
+  const duration = c.recovery - h.balance * c.balanceGain - h.strength * c.strengthGain
+  r.falls++
+  r.fall = { time: 0, duration, source }
+  r.stumble = r.edge = 0
+  r.tucking = false
+  r.airborne = false
+}
+
+function rejoin(r: RacerState, course: Course) {
+  r.heading = Math.atan2(course.center(r.s + c.rejoin) - r.x, c.rejoin)
+}
+
+function slide(r: RacerState, course: Course, dt: number) {
+  const f = r.fall!
+  const time = f.time + dt
+  if (time < c.tumble) {
+    slow(r, Math.exp(-c.friction * dt))
+    r.s += r.vs * dt
+    r.x += r.vx * dt
+  } else slow(r, 0)
+  r.fall = { ...f, time }
+  if (time >= f.duration) {
+    r.fall = null
+    r.protection = c.protection
+    rejoin(r, course)
+  }
+  align(r, course)
+}
+
+// Move monotonically through a cluster so a second solid can't push us back inside the first.
+function clearSolid(r: RacerState, course: Course, obstacle: Obstacle) {
+  const center = course.center(r.s)
+  const edge = Math.abs(r.x - center) >= course.halfWidth
+  const direction = edge ? Math.sign(center - r.x) : Math.sign(r.x - obstacle.x) || Math.sign(center - obstacle.x) || 1
+  let o: Obstacle | undefined = obstacle
+  r.airborne = false
+  while (o) {
+    r.x = o.x + direction * (o.radius + Math.abs(o.axis?.x ?? 0) + m.skierRadius + m.push)
+    o = findImpact(r, r, course)?.obstacle
+  }
+}
+
+function align(r: RacerState, course: Course) {
+  const { y, ds, dx } = course.surface(r.s, r.x)
+  if (!r.airborne || r.y <= y) {
+    r.airborne = false
+    r.y = y
+    r.vy = r.vs * ds + r.vx * dx
+  }
+  r.speed = Math.hypot(r.vs, r.vx, r.vy)
+}
+
+export function placeRacer(r: RacerState, course: Course) {
+  const solid = findImpact(r, r, course)
+  if (solid) clearSolid(r, course, solid.obstacle)
+  align(r, course)
+}
+
+export function stepRacer(state: RacerState, input: Input, handling: Handling, course: Course, dt = STEP,
+  seed = 0, id = 0): RacerState {
   if (state.finishTime !== null || state.dnf) return state
   const next: RacerState = { ...state, landingImpact: 0, impact: null, lastInput: input }
-  const control = state.stumble <= 0
+  next.stumble = Math.max(0, state.stumble - dt)
+  next.protection = Math.max(0, state.protection - dt)
+  const control = !state.fall && state.stumble <= 0
   const brake = control && input.brake
   const tuck = control && input.tuck && !brake && !state.airborne
   const steer = control ? limit(input.steer, 1) : 0
@@ -104,7 +166,8 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
   next.tucking = tuck
   next.stamina = Math.max(0, Math.min(m.stamina, state.stamina + (tuck ? -handling.staminaDrain : m.regen) * dt))
   const rate = turnRate(handling, state.speed) * power * (tuck ? m.tuckTurning : 1)
-  if (state.airborne) {
+  if (state.fall) slide(next, course, dt)
+  else if (state.airborne) {
     next.edge = 0
     next.heading = limit(state.heading + steer * rate * m.airTurn * dt, maxHeading)
     fly(next, course, handling, dt)
@@ -130,18 +193,26 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
     }
   }
 
-  next.stumble = Math.max(0, state.stumble - dt)
-  next.immunity = Math.max(0, state.immunity - dt)
-  if (!next.immunity) next.impact = findImpact(state, next, course)
+  next.impact = findImpact(state, next, course)
+  // A ski can clear the leading edge of a log but land on its far end.
+  if (state.airborne && !next.airborne && !next.impact) next.impact = findImpact(next, next, course)
+  const canFall = !state.fall && !state.protection && state.elapsed >= c.grace
+  const tick = Math.round(state.elapsed / STEP)
   if (next.impact) {
-    const o = next.impact.obstacle
+    const { obstacle, speed, angle } = next.impact
+    const severity = speed * Math.cos(angle) * obstacle.hardness
     next.tucking = false
+    if (canFall && impactRoll(seed, tick, id, -1) < fallChance(handling, severity, c.obstacle))
+      fall(next, handling, 'obstacle')
+    if (!next.fall && !next.protection) next.stumble = handling.stumbleRecovery
     slow(next, m.hitSpeed)
-    next.stumble = handling.stumbleRecovery
-    next.immunity = next.stumble + m.immunity
-    next.edge = next.vx = next.heading = 0
-    const direction = Math.sign(next.x - o.x) || Math.sign(course.center(next.s) - o.x) || 1
-    next.x = o.x + direction * (o.radius + (o.axis?.x ?? 0) + m.skierRadius + m.push)
+    next.edge = next.vx = 0
+    clearSolid(next, course, obstacle)
+    rejoin(next, course)
+  }
+  if (canFall && !next.fall && next.landingImpact > c.landing.light &&
+    impactRoll(seed, tick, id, -2) < fallChance(handling, next.landingImpact, c.landing)) {
+    fall(next, handling, 'landing')
   }
   next.elapsed += dt
   if (next.s >= course.length) {
@@ -149,14 +220,7 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
     next.x = xAt(course.length)
     next.s = course.length
   }
-  if (next.stumble > state.stumble || next.finishTime !== null) {
-    const { y, ds, dx } = course.surface(next.s, next.x)
-    if (!next.airborne || next.y <= y) {
-      next.airborne = false
-      next.y = y
-      next.vy = next.vs * ds + next.vx * dx
-    }
-  }
-  next.speed = Math.sqrt(next.vs ** 2 + next.vx ** 2 + next.vy ** 2)
+  if (next.impact || next.finishTime !== null) align(next, course)
+  else next.speed = Math.sqrt(next.vs ** 2 + next.vx ** 2 + next.vy ** 2)
   return next
 }

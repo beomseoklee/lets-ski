@@ -1,5 +1,5 @@
 import { el } from '../ui/dom'
-import { MOTION } from './config'
+import { MOTION, VIEW } from './config'
 import type { Race } from './types'
 
 export function clock(seconds: number) {
@@ -28,10 +28,17 @@ export function createHud(race: Race) {
   let lastSpeed = -1
   let lastGate = -1
   let lastElapsed = -1
-  let missed = 0
-  let immunity = 0
   let message = ''
   let until = 0
+  function step(previous: Race, current: Race) {
+    const a = previous.racers[0]!.state, b = current.racers[0]!.state
+    if (b.impact) message = 'You hit a ' + b.impact.obstacle.kind
+    else if (b.falls > a.falls) message = b.fall?.source === 'landing' ? 'Hard landing! You fell' : 'Collision! You fell'
+    else if (b.stumble > a.stumble) message = 'Wobble'
+    else if (b.missed > a.missed) message = 'Missed gate! You lost speed'
+    else return
+    until = b.elapsed + VIEW.notice
+  }
   function update(current: Race, paused: boolean) {
     const player = current.racers[0]!.state
     if (player.elapsed !== lastElapsed) {
@@ -56,15 +63,9 @@ export function createHud(race: Race) {
       lastSpeed = kmh
       lastGate = player.nextGate
     }
-    if (player.missed > missed || player.immunity > immunity) {
-      message = player.missed > missed ? 'Missed gate! You lost speed' : 'Crash!'
-      until = player.elapsed + 1.6
-    }
-    missed = player.missed
-    immunity = player.immunity
     const text = paused ? 'Paused · P or Esc to resume' : current.countdown > 0 ? String(Math.ceil(current.countdown))
       : player.elapsed < until ? message : player.elapsed < .7 ? 'Go!' : ''
     if (notice.textContent !== text) notice.textContent = text
   }
-  return { viewport, update }
+  return { viewport, step, update }
 }

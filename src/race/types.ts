@@ -46,7 +46,9 @@ export interface RacerState extends Point {
   stamina: number
   tucking: boolean
   stumble: number
-  immunity: number
+  falls: number
+  fall: { time: number, duration: number, source: 'skier' | 'obstacle' | 'landing' } | null
+  protection: number
   nextGate: number // index, also count of gates crossed
   missed: number
   missSlow: number
@@ -75,6 +77,8 @@ export interface Standing {
   dnf: boolean
 }
 export interface Race {
+  seed: number
+  contacts: number[] // open bib pairs
   course: Course
   phase: 'countdown' | 'racing' | 'finished'
   countdown: number

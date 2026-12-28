@@ -37,7 +37,7 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
     length: 680, slope: 12, steepest: 20, halfWidth: 19,
     gateCount: 12, gateWidth: 8.5, gateOffset: 4,
     density: 3, features: 4, clearance: 3.2, speed: 15, reaction: 2.2,
-    ability: [3, 17], skill: .5, error: 3.15, hesitation: .55,
+    ability: [3, 17], skill: .5, error: 3.1, hesitation: .55,
     prizes: [200, 130, 90, 60, 40, 25, 15, 10], xp: [45, 38, 32, 27, 22, 18, 14, 10],
   },
   intermediate: {
@@ -58,14 +58,14 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
     length: 1750, slope: 21, steepest: 33, halfWidth: 14,
     gateCount: 21, gateWidth: 7, gateOffset: 4.6,
     density: 7.5, features: 11, clearance: 2.45, speed: 27, reaction: 1.6,
-    ability: [65, 80], skill: .92, error: 1.95, hesitation: .2,
+    ability: [65, 80], skill: .92, error: 2.3, hesitation: .24,
     prizes: [1250, 810, 560, 375, 250, 155, 95, 60], xp: [165, 140, 120, 100, 83, 67, 51, 36],
   },
   master: {
     length: 2200, slope: 24, steepest: 37, halfWidth: 13,
     gateCount: 25, gateWidth: 6.8, gateOffset: 4.8,
     density: 9, features: 13, clearance: 2.2, speed: 30, reaction: 1.4,
-    ability: [82, 98], skill: 1, error: .8, hesitation: .1,
+    ability: [82, 98], skill: 1, error: 1.75, hesitation: .2,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
 }
@@ -105,10 +105,21 @@ export const MOTION = {
   tuckGain: .32, tuckBonus: .02, tuckTurning: .78, // speed bonus and steering multiplier
   brakeBase: 8, brakeBonus: 5,
   airTurn: .16, landingLoss: .018, softLanding: 1.5, // steering fraction, loss per m/s, threshold m/s
-  stumble: 1.2, immunity: 1, hitSpeed: .32, // fraction of speed retained on impact
+  stumble: 1.2, hitSpeed: .32, // fraction of speed retained on impact
   push: .5, // additional separation from obstacle in metres
   stamina: 100, regen: 3, fatigueThreshold: 15, fatigueLoss: .28, // regen in points/s, loss at zero stamina
   snowDrag: .58, returnRate: 3, inset: .65, // deep snow drag and edge spring
+}
+
+// GUESS distances in m, speeds and received impulses per unit mass in m/s, times in s.
+export const CONTACT = {
+  radius: .45, release: .12, vertical: 1.4, grace: 3, gentle: .35,
+  restitution: .25, // fraction of closing speed restored
+  skier: { light: .32, hard: 1.45 }, obstacle: { light: 3, hard: 12 }, landing: { light: 6, hard: 11 },
+  balanceSave: .59, strengthSave: .06, // reductions in fall probability
+  shake: .38, tumble: .7, recovery: 2.6, balanceGain: .95, strengthGain: .15, rise: .55,
+  friction: 3, // slide damping in 1/s
+  protection: 2, rejoin: 12, // sight distance on recovery in m
 }
 
 // GUESS lookahead in seconds, distances in metres, angles in radians.
@@ -116,6 +127,7 @@ export const DRIVER = {
   lookTime: .69, minLook: 9, margin: 1.65, aimTime: .19,
   entry: .65, brakeAhead: 1, minBrake: 14, // turn time, braking horizon, minimum speed in m/s
   horizon: 1.6, minSight: 4, room: .65, // seconds, metres, metres
+  passTime: 1.1, passRoom: .8, assertive: .18, // seconds, metres, metres
   wander: 5.5, // uncorrected mid-turn drift per second of delay, in aim errors
   decision: .1, lapse: .055, wide: 1.55, // decision seconds, lapse probability at zero skill, error multiplier
   reserve: 20, resume: 45, // stamina points to stop and restart tucking
@@ -134,6 +146,8 @@ export const VIEW = {
   back: 7, above: 4.1, look: 16, launch: 24, fov: 67, boost: 10, fast: 38,
   roll: 2.4, horizonMargin: 10, follow: 7, pitchResponse: 5, flex: 10,
   clearance: 2, lateralLag: 1.5, framing: 23, // maximum angle from view centre to skis
+  notice: 1.6, wobble: .48, flail: 28, // seconds, radians, rad/s
+  tumbleLift: .85, prone: .29, twist: .65, splay: .3, // m, m, radians, radians
   lean: .65, airCrouch: .18, bumpCrouch: .13, // radians, metres
   skyDistance: 3000, far: 6500, skyHeight: .42, treeLine: .045, // last two relative to distance
 }
@@ -142,7 +156,7 @@ export const VIEW = {
 export const EFFECTS = {
   tracks: { player: 120, rival: 50, spacing: .6, skiOffset: .19, width: .105, lift: .035 },
   spray: {
-    count: 1024, size: .094, life: .56, burst: 34, rate: 150, // flakes/s
+    count: 1024, size: .094, life: .56, burst: 34, fallBurst: 82, rate: 150, // flakes/s
     kick: 4.8, skid: 3, brake: 4, // rival braking threshold in m/s²
   },
   flakes: { beginner: 180, intermediate: 300, advanced: 360, expert: 930, master: 660 },
@@ -160,7 +174,7 @@ export const EFFECTS = {
   audio: {
     gain: .58, limit: -10, smooth: .042, fade: .008, attack: .003, release: .16, ratio: 18,
     wind: .42, scrape: .32, rival: .075, earshot: 18,
-    breeze: 260, rush: 1500, edge: 1400, ice: 4300,
+    breeze: 260, rush: 1500, edge: 1400, ice: 4300, slide: 520,
     countdown: { hz: 550, duration: .22, gain: .12 }, go: { hz: 880, duration: .48, gain: .16 },
     miss: { hz: 185, end: 95, duration: .34, gain: .16 }, tick: { hz: 1280, end: 920, duration: .085, gain: .1 },
     thump: { hz: 106, end: 42, duration: .31, gain: .29 },

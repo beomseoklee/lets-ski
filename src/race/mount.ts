@@ -28,14 +28,15 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
   const heading = el('h3', { text: 'Race results', attrs: { tabindex: '-1' } })
   const table = el('table', { class: 'race-results' })
   const header = table.createTHead().insertRow()
-  for (const text of ['Place', 'Name', 'Time', 'Gap', 'Missed gates']) header.append(el('th', { text }))
+  for (const text of ['Place', 'Name', 'Time', 'Gap', 'Missed gates', 'Falls']) header.append(el('th', { text }))
   const body = table.createTBody()
   const best = race.standings[0]!.finishTime
   for (const { id, place, name, finishTime, missed } of race.standings) {
     const row = body.insertRow()
     if (!id) row.className = 'race-player'
     const gap = best === null || finishTime === null || place === 1 ? '—' : '+' + (finishTime - best).toFixed(2)
-    for (const value of [String(place), name, finishTime === null ? 'DNF' : clock(finishTime), gap, String(missed)])
+    for (const value of [String(place), name, finishTime === null ? 'DNF' : clock(finishTime), gap, String(missed),
+      String(race.racers[id]!.state.falls)])
       row.insertCell().textContent = value
   }
   const payment = el('p', { attrs: { 'aria-live': 'polite' } })
@@ -186,6 +187,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
         current = stepRace(previous, input)
         remainder -= STEP
         scene!.step?.(previous, current, input.brake)
+        hud.step(previous, current)
         sound.step(previous, current, input.brake)
         if (current.phase === 'finished') {
           stop()
