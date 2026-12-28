@@ -35,3 +35,35 @@
 .train-card button {
   min-height: 44px;
 }
+
+.train-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .625rem;
+  min-width: 0;
+}
+
+.train-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  background: var(--snow);
+  border-radius: .5rem;
+  overflow: hidden;
+}
+
+@media (min-width: 36rem) {
+  .training .train-card:only-child {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .train-card:only-child .train-art {
+    width: min(42%, 21rem);
+  }
+}

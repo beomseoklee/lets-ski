@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, STORAGE_KEY } from '../skier'
+import { createSkierStore, EQUIPMENT, STORAGE_KEY, TRAINING_OPTIONS } from '../skier'
 import { mountApp } from './app'
 
 const root = document.createElement('div')
@@ -140,6 +140,7 @@ it('backs up damaged entries and retries failed reads', () => {
   vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw Error() })
   reload()
   control('retry').click()
+  expect(root.querySelector('.slot img')).toBeNull()
   control('slot-1').click()
   expect(root.textContent).toContain('backup copy')
   control('slot-1-confirm').click()
@@ -214,4 +215,69 @@ it('keeps one subscription across navigation and removes it on unmount', () => {
   expect(unsubscribe).not.toHaveBeenCalled()
   unmount()
   expect(unsubscribe).toHaveBeenCalledTimes(1)
+})
+
+function checkArt(selector: string, path: string, width: number, height: number) {
+  const image = root.querySelector<HTMLImageElement>(selector)!
+  expect(image.getAttribute('src')).toBe(import.meta.env.BASE_URL + 'art/' + path)
+  expect(image.getAttribute('alt')).toBe('')
+  expect(image.getAttribute('width')).toBe(String(width))
+  expect(image.getAttribute('height')).toBe(String(height))
+  return image
+}
+
+function checkFallback(image: HTMLImageElement) {
+  const parent = image.parentElement!
+  image.dispatchEvent(new Event('error'))
+  const fallback = parent.querySelector('span.' + image.className)!
+  expect(fallback.getAttribute('aria-hidden')).toBe('true')
+  expect(fallback.textContent).toBeTruthy()
+}
+
+it('keeps the select banner through refreshes and removes only the missing picture', () => {
+  const hero = checkArt('header img', 'title.jpg', 1600, 900)
+  navigate('#/select')
+  expect(root.querySelector('header img')).toBe(hero)
+  create('Sam')
+  expect(root.querySelector('header .hero')).toBeNull()
+  control('nav-select').click()
+  expect(root.querySelector('header img')).toBe(hero)
+  hero.dispatchEvent(new Event('error'))
+  expect(root.querySelector('header .hero-art')).toBeNull()
+  expect(root.querySelector('header h1')?.textContent).toBe("Let's Ski")
+})
+
+it('shows the player on home and only in occupied slots', () => {
+  create('Sam')
+  checkFallback(checkArt('.home-player', 'skiers/player.png', 512, 768))
+  checkFallback(checkArt('.worn img[src$="skis-1.png"]', 'equipment/skis-1.png', 512, 512))
+  control('nav-select').click()
+  expect(root.querySelectorAll('.slot img')).toHaveLength(1)
+  checkFallback(checkArt('.slot-player', 'skiers/player.png', 512, 768))
+})
+
+it('reserves shop and training art and defers later groups', () => {
+  create('Sam')
+  control('nav-buy').click()
+  expect(root.querySelector('header .hero')).toBeNull()
+  for (const { id } of EQUIPMENT) {
+    checkArt(`img[src$="/${id}.png"]`, `equipment/${id}.png`, 512, 512)
+  }
+  expect(root.querySelector('.buy-art')?.hasAttribute('loading')).toBe(false)
+  expect(root.querySelectorAll('.buy-art[loading=lazy]').length).toBeGreaterThan(0)
+  checkFallback(root.querySelector('.buy-art')!)
+  control('nav-train').click()
+  expect(root.querySelector('header .hero')).toBeNull()
+  for (const { id, tier } of TRAINING_OPTIONS) {
+    const image = checkArt(`img[src$="/${id}.jpg"]`, `training/${id}.jpg`, 768, 512)
+    expect(image.getAttribute('loading')).toBe(tier === 1 ? null : 'lazy')
+  }
+  checkFallback(root.querySelector('.train-art')!)
+})
+
+it('has art files for every equipment item and training option', () => {
+  const files = import.meta.glob(['/public/art/equipment/*.png', '/public/art/training/*.jpg'],
+    { eager: true, query: '?url' })
+  for (const { id } of EQUIPMENT) expect(files).toHaveProperty([`/public/art/equipment/${id}.png`])
+  for (const { id } of TRAINING_OPTIONS) expect(files).toHaveProperty([`/public/art/training/${id}.jpg`])
 })

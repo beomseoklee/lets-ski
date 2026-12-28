@@ -25,10 +25,24 @@ const ability = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
 export function formatMoney(n: number): string { return money.format(n) }
 export function formatAbility(n: number): string { return ability.format(n) }
 
-export function artImage(path: string, fallbackText: string, className?: string): HTMLElement {
+export function artImage(path: string, fallbackText: string, className?: string,
+  options?: { width: number; height: number; lazy?: boolean }): HTMLElement {
   const img = el('img', { class: className, attrs: { alt: '' } })
+  if (options) {
+    img.width = options.width
+    img.height = options.height
+    if (options.lazy) img.setAttribute('loading', 'lazy')
+  }
   img.addEventListener('error', () => {
-    img.replaceWith(el('span', { class: className, text: fallbackText }))
+    if (!fallbackText) {
+      img.remove()
+      return
+    }
+    const placeholder = el('span', {
+      class: className, text: fallbackText, attrs: { 'aria-hidden': 'true' },
+    })
+    if (options) placeholder.style.aspectRatio = `${options.width} / ${options.height}`
+    img.replaceWith(placeholder)
   }, { once: true })
   img.src = `${import.meta.env.BASE_URL}art/${path}`
   return img
