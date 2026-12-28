@@ -256,7 +256,7 @@ it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible
 
 it.each(SKIER_CLASSES)('follows the fall line above the ground with the horizon in view on %s', skierClass => {
   const race = createRace({ skierClass, seed: 17, playerName: 'Ada',
-    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }) })
+    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60, strength: 60 }) })
   const host = document.createElement('div')
   const view = createScene(host, race, fullArt())
   const { course } = race
@@ -296,7 +296,7 @@ it.each(SKIER_CLASSES)('follows the fall line above the ground with the horizon 
 
 it('keeps an airborne skier above the shadow and the valley at a fixed elevation', () => {
   const race = createRace({ skierClass: 'master', seed: 2, playerName: 'Ada',
-    playerProfile: getControlProfile({ speed: 90, turning: 90, balance: 90, stamina: 90 }) })
+    playerProfile: getControlProfile({ speed: 90, turning: 90, balance: 90, stamina: 90, strength: 90 }) })
   const view = createScene(document.createElement('div'), race)
   const { course } = race
   const state = race.racers[0]!.state

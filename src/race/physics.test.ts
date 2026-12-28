@@ -58,7 +58,7 @@ it('trades stamina and steering for tuck speed and slows on braking or exhaustio
   expect(tuck.speed).toBeGreaterThan(normal.speed)
   expect(tuck.vx).toBeLessThan(normal.vx)
   expect(tuck.stamina).toBeLessThan(normal.stamina)
-  expect(stepRacer({ ...moving, stamina: 0 }, turn, h, course).speed).toBeLessThan(normal.speed)
+  expect(stepRacer({ ...moving, stamina: 0, strength: 0 }, turn, h, course).speed).toBeLessThan(normal.speed)
   expect(stepRacer(moving, { ...idle, brake: true }, h, course).speed).toBeLessThan(normal.speed)
 })
 
@@ -95,7 +95,7 @@ it.each(SKIER_CLASSES)('finishes sooner by taking gates than skiing straight on 
 
 it('calibrates drag at 18 degrees and responds to steep faces and benches', () => {
   for (const n of [10, 90]) {
-    const ability = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n }))
+    const ability = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
     let state = initialState()
     for (let i = 0; i < 60 * 45; i++) state = stepRacer(state, idle, ability, course)
     expect(state.speed / ability.maxSpeed).toBeCloseTo(1, 2)
@@ -110,7 +110,7 @@ it('calibrates drag at 18 degrees and responds to steep faces and benches', () =
 })
 
 it('carves tighter with training, loses speed across the hill and recentres on release', () => {
-  const strong = getHandling(getControlProfile({ speed: 10, turning: 90, balance: 90, stamina: 10 }))
+  const strong = getHandling(getControlProfile({ speed: 10, turning: 90, balance: 90, stamina: 10, strength: 10 }))
   function turn(handling: typeof h) {
     let state = moving
     for (let i = 0; i < 60; i++) state = stepRacer(state, { ...idle, steer: 1 }, handling, course)
@@ -127,7 +127,7 @@ it('carves tighter with training, loses speed across the hill and recentres on r
 
 it('leaves a roll, cannot brake or edge in flight and records normal impact only at touchdown', () => {
   const track = { ...generateCourse('advanced', 28), obstacles: [], gates: [], ice: [] }
-  const strong = getHandling(getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }))
+  const strong = getHandling(getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60, strength: 60 }))
   let state = initialState()
   while (!state.airborne && !state.finishTime && state.elapsed < TIME_LIMIT) state = stepRacer(state, idle, strong, track)
   expect(state.airborne).toBe(true)
@@ -158,7 +158,7 @@ it.each(SKIER_CLASSES)('can skate away from rest across the whole %s course', le
 })
 
 it('redirects more of a skid with better balance at equal speed and turning ability', () => {
-  const strong = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 90, stamina: 10 }))
+  const strong = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 90, stamina: 10, strength: 10 }))
   const slide = { ...moving, vx: 6, speed: Math.hypot(moving.speed, 6) }
   const basic = stepRacer(slide, idle, h, course)
   const expert = stepRacer(slide, idle, strong, course)
