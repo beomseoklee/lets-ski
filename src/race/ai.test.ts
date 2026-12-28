@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import {
-  aiInput, createDriver, createOpponents, createRace, generateCourse, getHandling, initialState,
-  stepRacer, STEP, TIME_LIMIT, type Course, type Driver, type Handling,
+  aiInput, CLASSES, createDriver, createOpponents, createRace, generateCourse, getHandling, initialState,
+  stepRace, stepRacer, STEP, TIME_LIMIT, type Course, type Driver, type Handling,
 } from './index'
 
 function simulate(course: Course, h: Handling, driver: Driver, start = initialState()) {
@@ -13,7 +13,7 @@ function simulate(course: Course, h: Handling, driver: Driver, start = initialSt
     const input = aiInput(a, h, course, driver)
     a = stepRacer(a, input, h, course)
     if (a.airborne && !prev.airborne) air++
-    if (a.stumble > prev.stumble) hits++
+    if (a.impact) hits++
     if (a.airborne) flying++
     peak = Math.max(a.speed, peak)
     speed += a.speed
@@ -45,20 +45,27 @@ it.each(SKIER_CLASSES)('checks starter performance and upgrades on %s', level =>
       const slope = course.height(s, course.center(s)) - course.height(s + 1, course.center(s + 1))
       peak = Math.max(peak, Math.atan(slope) * 180 / Math.PI)
     }
-    return { drop, pitch, peak, field, low, high, place: place(low), trained, trainedPlace: place(trained) }
+    const solids = course.obstacles.filter(o => Math.abs(o.x - course.center(o.s)) < course.halfWidth).length
+    return { solids, features: course.features.length, drop, pitch, peak, field, low, high,
+      place: place(low), trained, trainedPlace: place(trained) }
   })
   const field = results.flatMap(r => r.field)
   const time = mean(field.map(r => r.time))
   const flights = mean(field.map(r => r.air))
   const duration = STEP * mean(field.map(r => r.flying)) / flights
+  const top = Math.max(...field.map(r => r.peak))
+  const hits = mean(field.map(r => r.hits))
+  expect(Math.abs(mean(results.map(r => r.pitch)) - CLASSES[level].slope)).toBeLessThan(1)
+  expect(Math.abs(Math.max(...results.map(r => r.peak)) - CLASSES[level].steepest)).toBeLessThan(1)
   expect(duration).toBeGreaterThan(.2)
   expect(duration).toBeLessThan(.8)
-  expect(mean(field.map(r => r.hits))).toBeLessThan(.25)
+  expect(hits).toBeLessThan(.25)
   expect(mean(field.map(r => r.missed))).toBeLessThan(.5)
   console.log(level, {
+    solids: mean(results.map(r => r.solids)), features: mean(results.map(r => r.features)), hits,
     drop: mean(results.map(r => r.drop)), pitch: mean(results.map(r => r.pitch)),
     maxPitch: Math.max(...results.map(r => r.peak)), time, flights,
-    topSpeed: Math.max(...field.map(r => r.peak)), meanSpeed: mean(field.map(r => r.speed)),
+    topSpeed: top, meanSpeed: mean(field.map(r => r.speed)),
   })
   const low = mean(results.map(r => r.low))
   const high = mean(results.map(r => r.high))
@@ -73,13 +80,20 @@ it.each(SKIER_CLASSES)('checks starter performance and upgrades on %s', level =>
     expect(place).toBeLessThan(6)
     expect(new Set(results.map(r => r.place)).size).toBeGreaterThan(2)
   } else expect(place).toBeGreaterThan(6)
+  if (level === 'expert') {
+    expect(top).toBeGreaterThan(30)
+    expect(top).toBeLessThan(33)
+  }
   if (level === 'master') {
-    expect(time).toBeGreaterThan(70)
+    expect(top).toBeGreaterThan(34)
+    expect(top).toBeLessThan(38)
+    expect(time).toBeGreaterThan(75)
     expect(time).toBeLessThan(110)
-    expect(trained).toBeGreaterThan(60)
+    expect(trained).toBeGreaterThan(75)
     expect(trainedPlace).toBeLessThan(5)
-    expect(high).toBeGreaterThan(60)
-    expect(high).toBeLessThan(90)
+    // Compare drivers at equal ability on the speed-limited descent.
+    expect(high).toBeGreaterThan(trained)
+    expect(high).toBeLessThan(115)
   }
 })
 
@@ -97,7 +111,7 @@ it('makes each successive AI class faster on a fixed course', () => {
 })
 
 it('steers around a tree on the direct approach and returns to the gate', () => {
-  const tree = { s: 35, x: 0, radius: 1.5, kind: 'tree' as const }
+  const tree = { s: 35, x: 0, radius: 1.5, kind: 'tree' as const, solid: true as const, hardness: .9, height: 6 }
   const course = { ...generateCourse('advanced', 2), center: () => 0, ice: [], length: 90,
     gates: [{ s: 60, x: 0, width: 7 }], obstacles: [tree] }
   const driver = createDriver('master', course, 42)
@@ -105,4 +119,42 @@ it('steers around a tree on the direct approach and returns to the gate', () => 
   const run = simulate(course, handling(60), driver)
   expect(run.hits).toBe(0)
   expect(run.missed).toBe(0)
+})
+
+it('reduces impacts with driver skill at equal ability on the same dense courses', () => {
+  const courses = seeds.map(seed => generateCourse('master', seed))
+  const hits = SKIER_CLASSES.map(level => mean(courses.map((course, i) =>
+    simulate(course, handling(65), createDriver(level, course, i + 300)).hits)))
+  console.log('Same course hits', hits)
+  expect(hits[0]).toBeGreaterThan(0)
+  for (let i = 1; i < hits.length; i++) expect(hits[i]!).toBeLessThanOrEqual(hits[i - 1]!)
+  expect(hits[4]!).toBeLessThan(hits[0]! / 4)
+})
+
+it('keeps a shared eight-skier tick inexpensive on master', () => {
+  let race = createRace({ skierClass: 'master', seed: 15, playerName: 'Ada',
+    playerProfile: getControlProfile({ speed: 88, balance: 88, stamina: 88, strength: 88, turning: 88 }) })
+  race.phase = 'racing'
+  const ticks = 3600
+  const start = performance.now()
+  for (let i = 0; i < ticks; i++) race = stepRace(race, { steer: 0, brake: false, tuck: true })
+  const cost = (performance.now() - start) / ticks
+  console.log('Eight racers ms/tick', cost)
+  expect(race.racers.every(r => r.state.elapsed > 59 && !r.state.finishTime)).toBe(true)
+  expect(cost).toBeLessThan(.3)
+})
+
+it('picks the open side of a cluster and brakes for a closed passage', () => {
+  const tree = { s: 18, x: 0, kind: 'tree', radius: .3, height: 6, hardness: .9, solid: true } as const
+  const course = { ...generateCourse('master', 5), center: () => 0, features: [],
+    gates: [{ s: 60, x: 0, width: 7 }], obstacles: [tree, { ...tree, x: -2 }] }
+  const driver = createDriver('master', course, 5)
+  driver.targets[0]!.error = 0
+  const state = { ...initialState(), vs: 20, speed: 20 }
+  const input = () => aiInput(state, handling(90), course, driver)
+  expect(input().steer).toBeGreaterThan(0)
+  course.obstacles[1] = { ...tree, x: 2 }
+  expect(input().steer).toBeLessThan(0)
+  course.halfWidth = 2
+  expect(input().brake).toBe(true)
 })

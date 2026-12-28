@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
-import { SKIER_CLASSES } from '../skier'
-import { CLASSES, TERRAIN } from './config'
-import { distanceToSegment, generateCourse, startLanes } from './course'
+import { getControlProfile, SKIER_CLASSES } from '../skier'
+import { CLASSES, MOTION, TERRAIN as t } from './config'
+import { generateCourse, racingLine, startLanes } from './course'
+import { getHandling, turnRate } from './handling'
+import type { Course, Obstacle } from './types'
 
 it('repeats the same layout and bends for a seed', () => {
   const { center, surface, height, ...layout } = generateCourse('advanced', 0)
@@ -14,23 +16,93 @@ it('repeats the same layout and bends for a seed', () => {
   expect(generateCourse('advanced', 1).obstacles).not.toEqual(layout.obstacles)
 })
 
-it.each(SKIER_CLASSES)('keeps every lane and the racing line clear on %s', level => {
+function distance(o: Obstacle, s: number, x: number) {
+  const a = o.axis
+  const u = a ? Math.max(-1, Math.min(1, ((s - o.s) * a.s + (x - o.x) * a.x) / (a.s ** 2 + a.x ** 2))) : 0
+  return Math.hypot(s - o.s - u * (a?.s ?? 0), x - o.x - u * (a?.x ?? 0)) - o.radius
+}
+
+function visible(course: Course, o: Obstacle, span: number, lane = 0) {
+  const x = racingLine(course, o.s - span, lane)
+  const eye = course.height(o.s - span, x) + t.sightHeight
+  const target = course.height(o.s, o.x) + o.height / 2
+  for (let i = .5; i < span; i += .5) {
+    const ground = course.height(o.s - i, o.x + (x - o.x) * i / span)
+    if (ground >= target + (eye - target) * i / span) return false
+  }
+  return true
+}
+
+it.each(SKIER_CLASSES)('keeps a turnable, visible corridor from all eight lanes on %s', level => {
   const c = CLASSES[level]
+  const n = c.ability[0]
+  const h = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
+  let near = 0, peakTurn = 0
   for (let seed = 0; seed < 100; seed++) {
-    const { gates, obstacles, center, length, ice } = generateCourse(level, seed)
-    expect([gates.length, obstacles.length, ice.length]).toEqual([c.gateCount, c.obstacleCount, c.iceCount])
-    const line = [{ s: 0, x: 0 }, ...gates, { s: length, x: center(length) }]
+    const course = generateCourse(level, seed)
+    const { gates, obstacles, center, length, features } = course
+    const piste = obstacles.filter(o => Math.abs(o.x - center(o.s)) <= c.halfWidth)
+    expect([gates.length, piste.length, features.length], 'seed ' + seed)
+      .toEqual([c.gateCount, Math.round(c.length * c.density / 100), c.features])
+    expect(obstacles.length).toBeGreaterThan(piste.length)
+    expect(obstacles.every((o, i) => !i || o.s >= obstacles[i - 1]!.s)).toBe(true)
     const side = Math.sign(gates[0]!.x - center(gates[0]!.s))
     expect(gates.every((g, i) => {
       const offset = g.x - center(g.s)
-      return g.s > line[i]!.s && offset * side * (-1) ** i > 0 && Math.abs(offset) + g.width / 2 < c.halfWidth
+      return Math.abs(racingLine(course, g.s) - g.x) < 1e-6 && offset * side * (-1) ** i > 0 &&
+        Math.abs(offset) + g.width / 2 < c.halfWidth && g.width / 2 > c.clearance + MOTION.skierRadius
     })).toBe(true)
-    const clearEnds = (s: number, r: number) => Math.min(s, length - s) >= TERRAIN.clear + r
-    expect(ice.every(p => clearEnds(p.s, p.length / 2))).toBe(true)
-    expect(obstacles.every(o => clearEnds(o.s, o.radius)
-      && startLanes.every(x => distanceToSegment(o, { s: 0, x }, gates[0]!) > o.radius + TERRAIN.clearance)
-      && line.slice(1).every((b, j) => distanceToSegment(o, line[j]!, b) > o.radius + TERRAIN.clearance)
-      && gates.every(g => Math.abs(g.s - o.s) > o.radius || Math.abs(g.x - o.x) > o.radius + g.width / 2)
-    )).toBe(true)
+    const ends = (s: number, r: number) => s - r >= t.start && s + r <= length - t.clear
+    expect(features.every(p => ends(p.s, p.length / 2))).toBe(true)
+    const ramps = features.filter(p => p.kind === 'ramp')
+    expect(obstacles.every(o => {
+      const r = o.radius + Math.abs(o.axis?.s ?? 0)
+      return o.solid && o.height > 0 && o.hardness > 0 && ends(o.s, r)
+        && ramps.every(p => o.s + r < p.s - p.length / 2 || o.s - r > p.s + p.length / 2 + t.landing)
+        && gates.every(g => Math.abs(o.s - g.s) > r || Math.abs(o.x - g.x) > g.width / 2 + o.radius + (o.axis?.x ?? 0))
+    })).toBe(true)
+    const span = c.reaction * c.speed
+    expect(piste.every(o => visible(course, o, span) && visible(course, o, span / 2)
+      && (o.s - span >= gates[0]!.s || startLanes.every(x => visible(course, o, span, x)))), 'sight at seed ' + seed).toBe(true)
+    for (const p of features.filter(p => p.kind === 'narrow')) {
+      const sides = piste.filter(o => o.s === p.s).map(o => Math.sign(o.x - p.x))
+      expect(sides).toEqual([-1, 1])
+    }
+    for (const lane of startLanes) {
+      expect(racingLine(course, 0, lane)).toBe(lane)
+      const end = lane === startLanes[0] ? length : gates[0]!.s
+      let last = racingLine(course, 0, lane), angle = 0
+      for (let s = 1; s <= end; s++) {
+        const x = racingLine(course, s, lane)
+        const heading = Math.atan(x - last)
+        if (s > 1) peakTurn = Math.max(peakTurn, c.speed * Math.abs(heading - angle))
+        last = x
+        angle = heading
+      }
+    }
+    const margin = c.clearance + MOTION.skierRadius
+    for (const o of piste) {
+      let gap = Infinity
+      for (let s = o.s - 6; s <= o.s + 6; s += .5) {
+        const lanes = s < gates[0]!.s ? startLanes : [0]
+        for (const lane of lanes) gap = Math.min(gap, distance(o, s, racingLine(course, s, lane)))
+      }
+      if (gap < margin + 1) near++
+      if (gap < margin) throw Error('Blocked line on seed ' + seed)
+    }
+  }
+  expect(near).toBeGreaterThan(100)
+  expect(peakTurn).toBeLessThan(turnRate(h, c.speed))
+})
+
+it('increases obstacle and feature density with class', () => {
+  let density = 0, features = 0
+  for (const level of SKIER_CLASSES) {
+    const course = generateCourse(level, 7)
+    const piste = course.obstacles.filter(o => Math.abs(o.x - course.center(o.s)) < course.halfWidth)
+    expect(piste.length / course.length).toBeGreaterThan(density)
+    expect(course.features.length).toBeGreaterThan(features)
+    density = piste.length / course.length
+    features = course.features.length
   }
 })

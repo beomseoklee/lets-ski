@@ -1,3 +1,4 @@
+import type { Feature } from './types'
 import type { SkierClass } from '../skier'
 import { CLASSES, MOUNTAIN, TERRAIN as t } from './config'
 import { createRng } from './rng'
@@ -48,10 +49,13 @@ export function createTerrain(level: SkierClass, seed: number) {
   }
   const radius = t.rollRadius * scale
   for (let s = t.rollSpacing; s < length - t.clear; s += t.rollSpacing) {
-    // Place crests away from the steepest faces.
+    // Leave the gate approach grounded.
     let i = start + 1 + s + Math.floor(random() * t.clear)
     while (i < length + start - t.clear && base[i - 1]! - base[i]! > mean) i++
     if (i >= length + start - t.clear) break
+    const spacing = length / (CLASSES[level].gateCount + 1)
+    const approach = spacing - (i - start - 1) % spacing
+    if (approach < t.gateApproach && pitch >= CLASSES.advanced.slope) continue
     for (let j = -Math.floor(radius); j <= radius; j++)
       base[i + j]! += t.rollHeight * (1 + Math.cos(Math.PI * j / radius)) / 2
     s = i - start - 1
@@ -76,4 +80,48 @@ export function createTerrain(level: SkierClass, seed: number) {
     return { y: hill.value - top + tilt.value * offset + (flank ? flank.value * rise : 0), ds, dx }
   }
   return { center, surface, height: (s: number, x: number) => surface(s, x).y }
+}
+
+// Compact, C1 hills. Reduce to the cell containing the skis, even in a field.
+function relief(p: Feature, s: number, x: number) {
+  let a = s - p.s, b = x - p.x
+  let length = p.length / 2, width = p.width / 2
+  if (p.kind === 'moguls') {
+    length /= 3
+    width /= 2
+    const row = Math.round(a / (2 * length))
+    a -= 2 * row * length
+    b -= row ? (b < 0 ? -width : width) : 0
+  } else if (p.kind === 'ruts') {
+    width /= 5
+    b -= 2 * width * Math.round(b / (2 * width))
+  } else {
+    // Long approach, short downhill face.
+    a -= length / 2
+    length *= a > 0 ? .5 : 1.5
+  }
+  const u = a / length, v = b / width
+  const l = Math.max(0, 1 - u * u), w = Math.max(0, 1 - v * v)
+  const h = p.height * l * w
+  return { y: h * l * w, ds: -4 * h * u * w / length, dx: -4 * h * v * l / width }
+}
+
+export function addRelief(terrain: ReturnType<typeof createTerrain>, features: Feature[]) {
+  const at: Feature[] = []
+  for (const p of features) {
+    if (!p.height) continue
+    for (let s = Math.floor(p.s - p.length / 2); s <= p.s + p.length / 2; s++) at[s] = p
+  }
+  function surface(s: number, x: number) {
+    const ground = terrain.surface(s, x)
+    const p = at[Math.floor(s)]
+    if (p && Math.abs(x - p.x) < p.width / 2 && Math.abs(s - p.s) < p.length / 2) {
+      const bump = relief(p, s, x)
+      ground.y += bump.y
+      ground.ds += bump.ds
+      ground.dx += bump.dx
+    }
+    return ground
+  }
+  return { center: terrain.center, surface, height: (s: number, x: number) => surface(s, x).y }
 }

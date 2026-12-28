@@ -60,7 +60,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
   const textures = withArt ? fullArt() : undefined
   const course = generateCourse('master', 2)
   const scene = new T.Scene()
-  const { slope, horizon } = landscape(scene, course, textures)
+  const { slope, horizon, drawDistance } = landscape(scene, course, textures)
   scene.updateMatrixWorld()
 
   function batch(parent: T.Group, type: string, map: T.Texture | null = null) {
@@ -85,14 +85,35 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
     }
   }
   const boxes = batch(slope, 'BoxGeometry')
-  const roadsideTrees = 2 * Math.ceil((course.length + 150 + 12) / MOUNTAIN.treeSpacing)
   const rocks = course.obstacles.filter(o => o.kind === 'rock')
   const trees = course.obstacles.filter(o => o.kind === 'tree')
-  const pineCount = roadsideTrees + trees.length
+  const pineCount = trees.length
   const markers = 2 * (Math.ceil((course.length + 150) / MOUNTAIN.markerSpacing) + 1)
   const finish = 2 + 4 * course.halfWidth
   expect(boxes.count).toBe(2 * markers + 6 * course.gates.length
-    + finish + (textures ? 0 : pineCount))
+    + finish)
+  const logs = course.obstacles.filter(o => o.kind === 'log')
+  const stumps = course.obstacles.filter(o => o.kind === 'stump')
+  expect(batch(slope, 'CylinderGeometry').count).toBe(logs.length + 2 * stumps.length + (textures ? 0 : pineCount))
+  const caps = batch(slope, 'IcosahedronGeometry')
+  const ends = logs.flatMap(o => [-1, 1].map(sign =>
+    ({ s: o.s + sign * o.axis!.s, x: o.x + sign * o.axis!.x, radius: o.radius }))).sort((a, b) => a.s - b.s)
+  expect(ends.length).toBeGreaterThan(0)
+  expect(caps.count).toBe(ends.length)
+  ends.forEach(({ s, x, radius }, i) => {
+    const transform = new T.Matrix4()
+    caps.getMatrixAt(i, transform)
+    const center = new T.Vector3().setFromMatrixPosition(transform)
+    expect(center.distanceTo(new T.Vector3(x, course.height(s, x) + radius, -s))).toBeLessThan(.001)
+    expect(new T.Vector3().setFromMatrixScale(transform).x).toBeCloseTo(radius)
+  })
+  const shadows = batch(slope, 'CircleGeometry')
+  expect(shadows.count).toBe(course.obstacles.length)
+  drawDistance(0)
+  expect(shadows.count).toBe(course.obstacles.filter(o => o.s <= MOUNTAIN.draw).length)
+  expect(chunks.some(chunk => !chunk.visible)).toBe(true)
+  drawDistance(course.length)
+  expect(shadows.count).toBe(course.obstacles.length)
 
   const matrix = new T.Matrix4()
   const up = new T.Vector3(0, 1, 0)
@@ -100,13 +121,13 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
     expect(horizon.children).toHaveLength(1)
     const sky = horizon.children[0]
     expect(sky instanceof T.Mesh && sky.material.map).toBe(textures.backdrop)
-    for (const [kind, obstacles, offset, pixels] of [
-      ['pine', trees, roadsideTrees, 768], ['rock', rocks, 0, 512],
+    for (const [kind, obstacles, pixels] of [
+      ['pine', trees, 768], ['rock', rocks, 512],
     ] as const) {
       const pictures = batch(slope, 'PlaneGeometry', textures[kind])
-      expect(pictures.count).toBe(offset + obstacles.length)
+      expect(pictures.count).toBe(obstacles.length)
       obstacles.forEach(({ x, s }, i) => {
-        pictures.getMatrixAt(offset + i, matrix)
+        pictures.getMatrixAt(i, matrix)
         const foot = new T.Vector3(0, -.5 + 12 / pixels, 0).applyMatrix4(matrix)
         expect(foot.distanceTo(new T.Vector3(x, course.height(s, x), -s))).toBeLessThan(.001)
         expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)

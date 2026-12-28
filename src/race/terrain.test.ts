@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { SKIER_CLASSES } from '../skier'
+import { generateCourse } from './course'
 import { CLASSES } from './config'
 import { createTerrain } from './terrain'
 
@@ -70,4 +71,25 @@ it('varies the profile by seed, banks bends inward and flattens beyond the finis
   expect(high).toBeGreaterThan(20)
   expect(low).toBeLessThan(-20)
   expect(surface(length + 80, center(length + 80)).ds).toBeCloseTo(0)
+})
+
+it('joins moguls, ruts and lips continuously with the gradient of the actual snow', () => {
+  const course = generateCourse('master', 12)
+  const base = createTerrain('master', 12)
+  const e = 1e-5
+  for (const kind of ['moguls', 'ruts', 'ramp']) {
+    const p = course.features.find(p => p.kind === kind)!
+    const lip = p.s + (kind === 'ramp' ? p.length / 4 : 0)
+    expect(course.height(lip, p.x) - base.height(lip, p.x)).toBeCloseTo(p.height, 8)
+    for (const a of [-.5, -1 / 3, -.21, 0, 1 / 6, .25, .41, .5]) {
+      for (const b of [-.5, -.27, -.1, 0, .1, .25, .5]) {
+        const s = p.s + p.length * a, x = p.x + p.width * b
+        const { dx, ds } = course.surface(s, x)
+        expect(ds).toBeCloseTo((course.height(s + e, x) - course.height(s - e, x)) / (2 * e), 4)
+        expect(dx).toBeCloseTo((course.height(s, x + e) - course.height(s, x - e)) / (2 * e), 4)
+        expect(course.surface(s - e, x).ds).toBeCloseTo(course.surface(s + e, x).ds, 4)
+        expect(course.surface(s, x - e).dx).toBeCloseTo(course.surface(s, x + e).dx, 4)
+      }
+    }
+  }
 })

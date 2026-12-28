@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { aiInput, createDriver, generateCourse, getHandling, initialState, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
+import { addRelief } from './terrain'
+import { TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
 
 function plane(pitch: number) {
   const ds = -Math.tan(pitch * Math.PI / 180)
@@ -98,12 +99,21 @@ it('calibrates drag at 18 degrees and responds to steep faces and benches', () =
     const ability = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
     let state = initialState()
     for (let i = 0; i < 60 * 45; i++) state = stepRacer(state, idle, ability, course)
-    expect(state.speed / ability.maxSpeed).toBeCloseTo(1, 2)
+    // At terminal speed both terms of drag balance the downhill acceleration.
+    const force = m.gravity * Math.sin(Math.PI / 10) - m.glide
+    const v = state.speed + (force + m.glide) * STEP
+    const excess = Math.max(0, v - m.dragOnset - m.dragScale * ability.maxSpeed)
+    expect(force * (v / ability.maxSpeed) ** 2 + m.dragGrowth * excess ** 2).toBeCloseTo(force, 3)
+    if (n === 10) expect(state.speed / ability.maxSpeed).toBeCloseTo(1, 2)
+    else expect(state.speed).toBeLessThan(ability.maxSpeed)
     expect(state.speed).toBeCloseTo(Math.hypot(state.vs, state.vx, state.vy))
     const steep = plane(34), bench = plane(4)
     const before = state.speed
     for (let i = 0; i < 180; i++) state = stepRacer(state, idle, ability, steep)
-    expect(state.speed).toBeGreaterThan(before + 3)
+    expect(state.speed).toBeGreaterThan(before)
+    const downhill = state.speed
+    if (n === 10) expect(downhill - before).toBeGreaterThan(3)
+    else expect(downhill).toBeLessThan(35)
     for (let i = 0; i < 180; i++) state = stepRacer(state, idle, ability, bench)
     expect(state.speed).toBeLessThan(before)
   }
@@ -135,9 +145,12 @@ it('leaves a roll, cannot brake or edge in flight and records normal impact only
   while (state.airborne && state.elapsed < takeoff.elapsed + 2) {
     expect(state.y).toBeGreaterThan(track.height(state.s, state.x))
     expect(state.edge).toBe(0)
-    expect(state.vs).toBe(takeoff.vs)
-    expect(state.vx).toBe(takeoff.vx)
+    expect(state.vs).toBeLessThanOrEqual(takeoff.vs)
+    expect(state.vx / state.vs).toBeCloseTo(takeoff.vx / takeoff.vs, 10)
+    const unbraked = stepRacer(state, idle, strong, track)
     state = stepRacer(state, { ...idle, steer: 1, brake: true }, strong, track)
+    expect(state.vs).toBe(unbraked.vs)
+    expect(state.vx).toBe(unbraked.vx)
   }
   expect(state.airborne).toBe(false)
   expect(state.y).toBeCloseTo(track.height(state.s, state.x))
@@ -165,4 +178,53 @@ it('redirects more of a skid with better balance at equal speed and turning abil
   expect(expert.vx).toBeLessThan(basic.vx)
   expect(expert.speed).toBeGreaterThan(basic.speed)
   expect(expert.speed).toBeLessThan(slide.speed)
+})
+
+it('brushes foliage, clips trunks and reports impact only on the contact tick', () => {
+  const tree = { kind: 'tree', s: .7, x: 0, height: 6, radius: .3, solid: true, hardness: .9 } as const
+  const track = { ...course, obstacles: [tree] }
+  const miss = stepRacer({ ...moving, x: .7 }, idle, h, track)
+  expect(miss.impact).toBeNull()
+  const hit = stepRacer(moving, idle, h, track)
+  expect(hit.impact?.obstacle).toBe(tree)
+  expect(hit.impact?.angle).toBeCloseTo(0)
+  expect(hit.impact?.speed).toBeCloseTo(moving.speed, 1)
+  expect(stepRacer(hit, idle, h, track).impact).toBeNull()
+  const glancing = stepRacer({ ...moving, x: .4 }, idle, h, track)
+  expect(glancing.impact?.angle).toBeCloseTo(Math.asin(.4 / (tree.radius + m.skierRadius)))
+})
+
+it('sweeps along an angled log including the round ends and clears low wood in flight', () => {
+  const log = { kind: 'log', s: 1.75, x: 0, height: .6, radius: .3, solid: true, hardness: .7,
+    axis: { s: 1, x: 2 } } as const
+  const track = { ...course, obstacles: [log] }
+  const end = stepRacer({ ...moving, x: -2 }, idle, h, track)
+  expect(end.impact?.obstacle).toBe(log)
+  expect(stepRacer({ ...moving, x: 2 }, idle, h, track).impact).toBeNull()
+  expect(stepRacer({ ...moving, x: -2.7 }, idle, h, track).impact).toBeNull()
+  const middle = stepRacer({ ...moving, s: 1 }, idle, h, track)
+  expect(middle.impact?.angle).toBeCloseTo(Math.atan(.5))
+  const stump = { ...log, kind: 'stump' as const, s: .7, axis: undefined }
+  for (const obstacle of [log, stump]) {
+    const jump = { ...moving, x: obstacle === log ? -2 : 0, airborne: true }
+    const courseWithWood = { ...plane(0), obstacles: [obstacle] }
+    expect(stepRacer({ ...jump, y: .8 }, idle, h, courseWithWood).impact).toBeNull()
+    expect(stepRacer({ ...jump, y: .4 }, idle, h, courseWithWood).impact?.obstacle).toBe(obstacle)
+  }
+})
+
+it.each(['ramp', 'moguls'])('launches from %s and lands in the reserved distance', kind => {
+  const feature = generateCourse('master', 12).features.find(p => p.kind === kind)!
+  const p = { ...feature, x: 0, s: 20 }
+  const track = { ...course, ...addRelief(course, [p]), features: [p] }
+  const strong = getHandling(getControlProfile({ speed: 90, turning: 90, balance: 90, stamina: 90, strength: 90 }))
+  const speed = 30, vs = speed * Math.cos(Math.PI / 10)
+  let state = { ...initialState(), speed, vs, vy: course.height(vs) }
+  while (!state.airborne && state.s < p.s + p.length / 2) state = stepRacer(state, idle, strong, track)
+  expect(state.airborne).toBe(true)
+  expect(state.s).toBeGreaterThan(p.s - p.length / 2)
+  while (state.airborne && state.elapsed < 4) state = stepRacer(state, idle, strong, track)
+  expect(state.landingImpact).toBeGreaterThan(0)
+  expect(state.s).toBeLessThan(p.s + p.length / 2 + TERRAIN.landing)
+  expect(state.impact).toBeNull()
 })

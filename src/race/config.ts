@@ -18,8 +18,11 @@ interface ClassConfig {
   gateCount: number
   gateWidth: number
   gateOffset: number
-  obstacleCount: number
-  iceCount: number
+  density: number // on-piste solids per 100 m
+  features: number
+  clearance: number // corridor half width in m
+  speed: number // expected approach speed in m/s
+  reaction: number // seconds of clear sight
   ability: [number, number] // uniform range for each ability
   skill: number // fraction of predicted drift corrected
   error: number // maximum aim error in metres
@@ -32,32 +35,37 @@ interface ClassConfig {
 export const CLASSES: Record<SkierClass, ClassConfig> = {
   beginner: {
     length: 680, slope: 12, steepest: 20, halfWidth: 19,
-    gateCount: 12, gateWidth: 8.5, gateOffset: 4, obstacleCount: 9, iceCount: 2,
-    ability: [1, 15], skill: .78, error: 3.25, hesitation: .55,
+    gateCount: 12, gateWidth: 8.5, gateOffset: 4,
+    density: 3, features: 4, clearance: 3.2, speed: 15, reaction: 2.2,
+    ability: [3, 17], skill: .5, error: 3.15, hesitation: .55,
     prizes: [200, 130, 90, 60, 40, 25, 15, 10], xp: [45, 38, 32, 27, 22, 18, 14, 10],
   },
   intermediate: {
     length: 1100, slope: 15, steepest: 25, halfWidth: 17,
-    gateCount: 16, gateWidth: 8, gateOffset: 4.5, obstacleCount: 16, iceCount: 4,
-    ability: [14, 31], skill: .84, error: 3, hesitation: .4,
+    gateCount: 16, gateWidth: 8, gateOffset: 4.5,
+    density: 4.5, features: 6, clearance: 3, speed: 19, reaction: 2,
+    ability: [25, 42], skill: .68, error: 3.1, hesitation: .4,
     prizes: [400, 260, 180, 120, 80, 50, 30, 20], xp: [75, 63, 54, 45, 38, 30, 23, 16],
   },
   advanced: {
     length: 1400, slope: 19, steepest: 31, halfWidth: 15,
-    gateCount: 20, gateWidth: 7.5, gateOffset: 5, obstacleCount: 24, iceCount: 6,
-    ability: [31, 51], skill: .9, error: 2.2, hesitation: .3,
+    gateCount: 20, gateWidth: 7.5, gateOffset: 5,
+    density: 6, features: 8, clearance: 2.7, speed: 23, reaction: 1.8,
+    ability: [45, 65], skill: .82, error: 2.65, hesitation: .3,
     prizes: [750, 490, 340, 225, 150, 95, 55, 35], xp: [115, 98, 84, 70, 58, 47, 36, 25],
   },
   expert: {
-    length: 1750, slope: 23, steepest: 36, halfWidth: 14,
-    gateCount: 24, gateWidth: 7, gateOffset: 5.5, obstacleCount: 33, iceCount: 9,
-    ability: [51, 72], skill: .95, error: 1.5, hesitation: .2,
+    length: 1750, slope: 21, steepest: 33, halfWidth: 14,
+    gateCount: 21, gateWidth: 7, gateOffset: 4.6,
+    density: 7.5, features: 11, clearance: 2.45, speed: 27, reaction: 1.6,
+    ability: [65, 80], skill: .92, error: 1.95, hesitation: .2,
     prizes: [1250, 810, 560, 375, 250, 155, 95, 60], xp: [165, 140, 120, 100, 83, 67, 51, 36],
   },
   master: {
-    length: 2200, slope: 26, steepest: 41, halfWidth: 13,
-    gateCount: 29, gateWidth: 6.8, gateOffset: 6, obstacleCount: 44, iceCount: 12,
-    ability: [75, 95], skill: 1, error: .8, hesitation: .1,
+    length: 2200, slope: 24, steepest: 37, halfWidth: 13,
+    gateCount: 25, gateWidth: 6.8, gateOffset: 4.8,
+    density: 9, features: 13, clearance: 2.2, speed: 30, reaction: 1.4,
+    ability: [82, 98], skill: 1, error: .8, hesitation: .1,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
 }
@@ -65,20 +73,29 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
 // GUESS terrain dimensions in metres.
 export const TERRAIN = {
   bend: 24, wavelength: 400, variation: .16, // amplitude, mean cycle, fractional variation
-  pitchCycle: 205, launch: 35, runout: 55, launchGrade: .55, // fraction of mean grade
+  pitchCycle: 235, launch: 35, runout: 55, launchGrade: .55, // fraction of mean grade
   waveVariation: .55, waveScale: 73, bendScale: 89, // phase in radians, distances per radian
   bankScale: 17, bumpScale: 4, flankScale: 83, // metres per radian
   bank: .095, sideSlope: .025, // cross grade, m/m
-  rollSpacing: 155, rollRadius: 5, rollHeight: .46,
+  rollSpacing: 155, rollRadius: 5, rollHeight: .46, gateApproach: 22,
   bump: .065, relief: .42, // height, outer slope in m/m
-  clear: 40, // hazard-free start and finish
-  clearance: 3, // free radius around the racing line
-  treeChance: .5, // remaining obstacles are rocks
-  minRadius: .8, maxRadius: 1.6, iceWidth: 9, iceLength: 18,
+  start: 60, clear: 40, // hazard-free start and finish
+  landing: 42, sightHeight: 1.7, sightMargin: .12,
+  treeRadius: .26, crown: 5, // trunk radius, foliage/trunk ratio
+  rockRadius: .92, stumpRadius: .43, stumpHeight: .95,
+  logRadius: .36, logSpan: 5, logSkew: 2, // full across and downhill distances
+  sizeSpread: .2, groupChance: .5, edgeChance: .6, pineNarrowChance: .8, // fractions
+  hardness: { tree: .9, rock: 1, stump: .8, log: .7 }, // relative to rock
+  groupSpacing: 2.6, narrowMargin: 1.6, near: 1.2, recovery: 2.1, // gap beyond corridor
+  forestScale: 28, forestGap: .65, forestDepth: 16, clearing: 24,
+  fieldWidth: 9, fieldLength: 18, rampWidth: 6, rampLength: 10,
+  rampHeight: .72, mogulHeight: .45, rutDepth: .18,
 }
 
 // GUESS response rates in 1/s, accelerations in m/s², durations in seconds.
 export const MOTION = {
+  skierRadius: .35, // metres
+  dragOnset: 4.5, dragScale: .69, dragGrowth: .124, // m/s + fraction of top speed, 1/m
   gravity: 9.81, referencePitch: 18, glide: .27, // degrees, snow deceleration
   skate: 2.8, skateSpeed: 5, // push fades out by this speed in m/s
   response: 5, gripBase: 6, gripBonus: 10, iceGrip: .16,
@@ -96,9 +113,11 @@ export const MOTION = {
 
 // GUESS lookahead in seconds, distances in metres, angles in radians.
 export const DRIVER = {
-  lookTime: .56, minLook: 9, margin: 1.65, aimTime: .19,
+  lookTime: .69, minLook: 9, margin: 1.65, aimTime: .19,
   entry: .65, brakeAhead: 1, minBrake: 14, // turn time, braking horizon, minimum speed in m/s
-  avoid: 3, // multiples of lookahead
+  horizon: 1.6, minSight: 4, room: .65, // seconds, metres, metres
+  wander: 5.5, // uncorrected mid-turn drift per second of delay, in aim errors
+  decision: .1, lapse: .055, wide: 1.55, // decision seconds, lapse probability at zero skill, error multiplier
   reserve: 20, resume: 45, // stamina points to stop and restart tucking
   tuckSteer: .45, // release tuck for sharper turns
 }
@@ -107,7 +126,7 @@ export const DRIVER = {
 export const MOUNTAIN = {
   chunk: 80, beyond: 300, width: 120, snowTile: 14, valleyDepth: 45,
   ridge: 215, ridgeDrop: 85, fog: .0036, sun: 3.2, sky: 1.65,
-  treeSpacing: 6, markerSpacing: 12, grooming: 7,
+  draw: 520, treeSpacing: 6, markerSpacing: 12, grooming: 7,
 }
 
 // GUESS metres, degrees, speed in m/s and damping rates in 1/s.

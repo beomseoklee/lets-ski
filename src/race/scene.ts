@@ -30,7 +30,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
 
   try {
     host.prepend(renderer.domElement)
-    const { markGate, horizon } = landscape(scene, race.course, textures)
+    const { markGate, horizon, drawDistance } = landscape(scene, race.course, textures)
     const { course } = race
     const camera = new T.PerspectiveCamera(v.fov, 1, .1, v.far)
     scene.add(camera)
@@ -110,6 +110,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       markGate(state.nextGate)
 
       const s = -player.z
+      drawDistance(s)
       const start = 1 - smoothstep(s, 0, v.launch)
       const lanes = (OPPONENTS * START_SPACING + 2) / (camera.aspect * Math.tan(degToRad(v.fov / 2)))
       const distance = v.back + Math.max(0, lanes - v.back) * start

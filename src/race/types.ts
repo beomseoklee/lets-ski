@@ -5,7 +5,18 @@ export type ControlProfile = ReturnType<typeof getControlProfile>
 export type Handling = ReturnType<typeof getHandling>
 export interface Point { s: number, x: number }
 export interface Gate extends Point { width: number }
-export interface Obstacle extends Point { kind: 'tree' | 'rock', radius: number }
+export interface Obstacle extends Point {
+  kind: 'tree' | 'rock' | 'stump' | 'log'
+  radius: number // trunk for pines
+  solid: true
+  height: number
+  hardness: number
+  axis?: Point // log centre to end
+}
+export interface Feature extends IcePatch {
+  kind: 'moguls' | 'ruts' | 'ice' | 'ramp' | 'narrow'
+  height: number
+}
 export interface IcePatch extends Point { width: number, length: number }
 export interface Course {
   skierClass: SkierClass
@@ -16,6 +27,7 @@ export interface Course {
   center: (s: number) => number
   gates: Gate[]
   obstacles: Obstacle[]
+  features: Feature[]
   ice: IcePatch[] // centred on (s, x)
 }
 export interface Input { steer: number, tuck: boolean, brake: boolean }
@@ -26,6 +38,8 @@ export interface RacerState extends Point {
   y: number
   vy: number
   airborne: boolean
+  impact: { obstacle: Obstacle, speed: number, angle: number } | null // m/s, radians from head-on
+  lastInput: Input
   landingImpact: number // normal speed in m/s on touchdown
   heading: number // radians towards +x from -z
   edge: number // signed fraction of full edge angle
@@ -42,6 +56,7 @@ export interface RacerState extends Point {
 }
 export interface Driver {
   skill: number
+  reaction: number // ticks between decisions
   targets: { error: number, delay: number }[]
 }
 export interface Racer {

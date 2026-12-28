@@ -1,5 +1,5 @@
 import { MISS_SLOW, MISS_SPEED, MOTION as m, STEP } from './config'
-import { distanceToSegment } from './course'
+import { findImpact } from './contact'
 import { turnRate } from './handling'
 import type { Course, Handling, Input, RacerState } from './types'
 
@@ -10,6 +10,7 @@ const limit = (v: number, bound: number) => Math.max(-bound, Math.min(bound, v))
 export function initialState(): RacerState {
   return {
     s: 0, x: 0, y: 0, speed: 0, vs: 0, vx: 0, vy: 0, heading: 0, airborne: false, landingImpact: 0,
+    lastInput: { steer: 0, tuck: false, brake: false }, impact: null,
     edge: 0, stamina: m.stamina, tucking: false, stumble: 0, immunity: 0,
     nextGate: 0, missed: 0, missSlow: 0, elapsed: 0, finishTime: null, dnf: false,
   }
@@ -19,6 +20,10 @@ function slow(r: RacerState, fraction: number) {
   r.vs *= fraction
   r.vx *= fraction
   if (!r.airborne) r.vy *= fraction
+}
+
+function wind(speed: number, h: Handling) {
+  return m.dragGrowth * Math.max(0, speed - m.dragOnset - m.dragScale * h.maxSpeed) ** 2
 }
 
 function glide(r: RacerState, h: Handling, course: Course, power: number, brake: boolean, dt: number) {
@@ -45,7 +50,7 @@ function glide(r: RacerState, h: Handling, course: Course, power: number, brake:
   const after = Math.sqrt(r.vs ** 2 + r.vx ** 2 + r.vy ** 2)
   const v = after + h.stability * (before - after)
   const drag = reference * (v / (h.maxSpeed * power * (r.tucking ? 1 + h.tuckGain : 1))) ** 2
-  const loss = drag + m.glide + (brake ? h.brakePower : 0) + (depth > 0 ? m.snowDrag * v : 0)
+  const loss = drag + wind(v, h) + m.glide + (brake ? h.brakePower : 0) + (depth > 0 ? m.snowDrag * v : 0)
   const speed = after ? Math.max(0, v - dt * loss) : 0
   if (after) slow(r, speed / after)
   r.s += r.vs * dt
@@ -66,7 +71,11 @@ function glide(r: RacerState, h: Handling, course: Course, power: number, brake:
   }
 }
 
-function fly(r: RacerState, course: Course, dt: number) {
+function fly(r: RacerState, course: Course, h: Handling, dt: number) {
+  const factor = 1 - wind(r.speed, h) * dt / (r.speed || 1)
+  r.vs *= factor
+  r.vx *= factor
+  r.vy *= factor
   r.s += r.vs * dt
   r.x += r.vx * dt
   r.y += (r.vy - m.gravity * dt / 2) * dt
@@ -85,7 +94,7 @@ function fly(r: RacerState, course: Course, dt: number) {
 
 export function stepRacer(state: RacerState, input: Input, handling: Handling, course: Course, dt = STEP): RacerState {
   if (state.finishTime !== null || state.dnf) return state
-  const next = { ...state, landingImpact: 0 }
+  const next: RacerState = { ...state, landingImpact: 0, impact: null, lastInput: input }
   const control = state.stumble <= 0
   const brake = control && input.brake
   const tuck = control && input.tuck && !brake && !state.airborne
@@ -98,7 +107,7 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
   if (state.airborne) {
     next.edge = 0
     next.heading = limit(state.heading + steer * rate * m.airTurn * dt, maxHeading)
-    fly(next, course, dt)
+    fly(next, course, handling, dt)
   } else {
     const direction = Math.atan(course.center(state.s + .5) - course.center(state.s - .5))
     const turn = control ? steer || limit((direction - state.heading) * m.centerRate / rate, 1) : 0
@@ -123,19 +132,16 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
 
   next.stumble = Math.max(0, state.stumble - dt)
   next.immunity = Math.max(0, state.immunity - dt)
-  if (!next.immunity) {
-    for (const o of course.obstacles) {
-      if (o.s - o.radius > next.s) break
-      if (o.s + o.radius < state.s || distanceToSegment(o, state, next) > o.radius) continue
-      next.tucking = false
-      slow(next, m.hitSpeed)
-      next.stumble = handling.stumbleRecovery
-      next.immunity = next.stumble + m.immunity
-      next.edge = next.vx = next.heading = 0
-      const direction = Math.sign(next.x - o.x) || Math.sign(course.center(next.s) - o.x) || 1
-      next.x = o.x + direction * (o.radius + m.push)
-      break
-    }
+  if (!next.immunity) next.impact = findImpact(state, next, course)
+  if (next.impact) {
+    const o = next.impact.obstacle
+    next.tucking = false
+    slow(next, m.hitSpeed)
+    next.stumble = handling.stumbleRecovery
+    next.immunity = next.stumble + m.immunity
+    next.edge = next.vx = next.heading = 0
+    const direction = Math.sign(next.x - o.x) || Math.sign(course.center(next.s) - o.x) || 1
+    next.x = o.x + direction * (o.radius + (o.axis?.x ?? 0) + m.skierRadius + m.push)
   }
   next.elapsed += dt
   if (next.s >= course.length) {

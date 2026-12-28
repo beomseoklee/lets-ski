@@ -1,5 +1,6 @@
 import { getControlProfile, type SkierClass } from '../skier'
-import { CLASSES, DRIVER as d, OPPONENTS } from './config'
+import { CLASSES, DRIVER as d, MOTION, OPPONENTS, STEP } from './config'
+import { firstAt } from './course'
 import { getHandling, turnRate } from './handling'
 import { initialState } from './physics'
 import { createRng } from './rng'
@@ -10,8 +11,12 @@ export const NAMES = ['Min', 'Liv', 'Arlo', 'Noor', 'Pia', 'Kai', 'Hugo', 'Ren',
 export function createDriver(level: SkierClass, course: Course, seed: number): Driver {
   const random = createRng(seed)
   const { skill, error, hesitation } = CLASSES[level]
-  const targets = course.gates.map(() => ({ error: (2 * random() - 1) * error, delay: random() * hesitation }))
-  return { skill, targets }
+  const targets = course.gates.map(() => {
+    const late = random() < d.lapse * (1 - skill)
+    const offset = (2 * random() - 1) * error
+    return { error: late ? Math.sign(offset) * d.wide * error : offset, delay: (late ? 1 : random()) * hesitation }
+  })
+  return { skill, targets, reaction: Math.round((d.decision + random() * hesitation / 3) / STEP) }
 }
 
 export function createOpponents(level: SkierClass, course: Course, seed: number): Racer[] {
@@ -30,12 +35,16 @@ export function createOpponents(level: SkierClass, course: Course, seed: number)
 }
 
 export function aiInput(state: RacerState, handling: Handling, course: Course, driver: Driver): Input {
+  if (Math.round(state.elapsed / STEP) % driver.reaction) return state.lastInput
   const { s, x, vs, heading, nextGate } = state
   const gate = course.gates[nextGate]
   const plan = driver.targets[nextGate]
   const finish = { s: course.length, x: course.center(course.length) }
   const distance = (gate ?? finish).s - s
-  const target = gate && plan ? gate.x + plan.error : finish.x
+  // Late drivers run wide, then correct as the flags approach.
+  const remaining = distance / ((gate ?? finish).s - (course.gates[nextGate - 1]?.s ?? 0))
+  const wide = plan ? d.wander * plan.delay * remaining ** 2 : 0
+  const target = gate && plan ? gate.x + plan.error * (1 + wide) : finish.x
   const look = Math.max(d.minLook, vs * (d.lookTime - (plan?.delay ?? 0) / 2))
   const after = course.gates[nextGate + 1] ?? finish
   let aim = target
@@ -44,23 +53,53 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
     aim += (after.x - target) * (look - distance) / (after.s - gate.s)
     ahead = look
   }
-  for (const o of course.obstacles) {
+  const sight = Math.max(d.minSight, vs * (d.horizon * driver.skill - (plan?.delay ?? 0)))
+  const end = Math.min(sight, ahead)
+  const direct = (aim - x) / ahead
+  const hazards: { gap: number, offset: number, width: number }[] = []
+  const room = MOTION.skierRadius + d.room * driver.skill
+  for (let i = firstAt(course.obstacles, s); i < course.obstacles.length; i++) {
+    const o = course.obstacles[i]!
     const gap = o.s - s
-    if (gap > look * d.avoid) break
-    if (gap <= 0 || gap > distance) continue
-    const offset = x + (target - x) * gap / distance - o.x
-    if (Math.abs(offset) < o.radius + d.margin) {
-      aim = o.x + Math.sign(offset || target - o.x || 1) * (o.radius + d.margin)
-      ahead = gap
-      break
+    if (gap > end) break
+    const width = o.radius + room + (o.axis ? Math.abs(o.axis.x - direct * o.axis.s) : 0)
+    if (gap > 0) hazards.push({ gap, offset: o.x - x, width })
+  }
+  // A confident driver can take a clean lip. Skirt rough snow when there's room.
+  for (let i = firstAt(course.features, s); i < course.features.length; i++) {
+    const p = course.features[i]!
+    const gap = p.s - s
+    if (gap > end) break
+    if (gap < p.length / 2 || p.kind === 'narrow' || (p.kind === 'ramp' && driver.skill > .9)) continue
+    const offset = p.x - x
+    const detour = p.width / 2 - Math.abs(offset - gap * direct)
+    if (detour > 0 && detour < driver.skill * d.margin && gap > vs * d.entry)
+      hazards.push({ gap, offset, width: p.width / 2 })
+  }
+  let blocked = false
+  const safe = (slope: number) => hazards.every(p => Math.abs(slope * p.gap - p.offset) >= p.width - 1e-6)
+  if (!safe(direct)) {
+    let best = Infinity
+    for (const p of hazards) {
+      for (const sign of [-1, 1]) {
+        const slope = (p.offset + sign * p.width) / p.gap
+        const detour = Math.abs(slope - direct)
+        if (detour >= best || !safe(slope)) continue
+        if (Math.abs(x + slope * p.gap - course.center(s + p.gap)) > course.halfWidth - room) continue
+        best = detour
+        aim = x + slope * p.gap
+        ahead = p.gap
+      }
     }
+    blocked = !Number.isFinite(best)
   }
   const rate = turnRate(handling, state.speed)
   const drift = state.edge * rate / handling.edgeResponse
-  const angle = Math.atan2(aim - x, ahead) - heading - driver.skill * drift
+  const lag = driver.skill * driver.skill / handling.grip
+  const angle = Math.atan2(aim - x - state.vx * lag, Math.max(1, ahead - vs * lag)) - heading - driver.skill * drift
   const steer = Math.max(-1, Math.min(1, angle / (rate * d.aimTime)))
   const turn = gate ? Math.abs(Math.atan2(after.x - gate.x, after.s - gate.s) - heading) : 0
-  const brake = vs > d.minBrake && (Math.abs(angle) * vs > rate * ahead ||
+  const brake = vs > d.minBrake && (blocked || Math.abs(angle) * vs > rate * ahead ||
     distance < vs * d.brakeAhead && turn > rate * d.entry)
   const tuck = !brake && state.stamina > (state.tucking ? d.reserve : d.resume) && Math.abs(steer) < d.tuckSteer
   return { steer, tuck, brake }

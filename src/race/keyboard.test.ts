@@ -72,6 +72,13 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
     }
   }
   const controlled = totals.get(ability)!
+  console.log(level, { podium: podiums / count, misses: controlled.misses / count, hits: controlled.crashes / count })
+  if (level === 'expert' || level === 'master') {
+    expect(controlled.misses / count).toBeLessThan(.75)
+    expect(places / count).toBeLessThan(5)
+    expect(podiums / count).toBeGreaterThanOrEqual(.3)
+    expect(podiums / count).toBeLessThanOrEqual(.5)
+  }
   expect(controlled.misses).toBeLessThan(idle.misses * .6)
   expect(controlled.crashes).toBeLessThan(idle.crashes * .6)
   expect(controlled.crashes / count).toBeLessThan(1)
