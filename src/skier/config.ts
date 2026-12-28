@@ -34,11 +34,20 @@ export const EQUIPMENT: readonly EquipmentItem[] = EQUIPMENT_SLOTS.flatMap(slot 
   })))
 
 const drills = [['Practice', 0, 0.2, 1], ['Coaching', 150, 2, 15], ['Workshop', 450, 5, 40]] as const
+const strengthDrills = [
+  ['Snow squats', 'Squat deep in the snow by the cabin'],
+  ['Barbell coaching', 'Lift a barbell with a coach in the mountain gym'],
+  ['Sled workshop', 'Push a weighted sled at the training center'],
+] as const
 export const TRAINING_OPTIONS: readonly TrainingOption[] = [
-  ...ABILITIES.flatMap(ability => drills.map(([label, price, gain, xp], i) => ({
-    id: `${ability}-${i + 1}`, name: `${label} for ${ability}`, tier: i + 1, price, xp,
-    gains: { [ability]: gain }, description: `Improves ${ability} by ${gain}.`,
-  }))),
+  ...ABILITIES.flatMap(ability => drills.map(([label, price, gain, xp], i) => {
+    const strength = ability === 'strength' ? strengthDrills[i] : undefined
+    return {
+      id: `${ability}-${i + 1}`, tier: i + 1, price, xp, gains: { [ability]: gain },
+      name: strength ? strength[0] : `${label} for ${ability}`,
+      description: strength ? `${strength[1]} to gain ${gain} strength.` : `Improves ${ability} by ${gain}.`,
+    }
+  })),
   {
     id: 'camp-4', name: 'Alpine camp', tier: 4, price: 1800, xp: 120,
     gains: { speed: 6, turning: 6, balance: 6, stamina: 6, strength: 6 },
