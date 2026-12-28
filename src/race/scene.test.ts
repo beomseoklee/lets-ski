@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
+import { MOUNTAIN, VIEW } from './config'
 import { generateCourse } from './course'
 import { landscape, skier } from './models'
 import { createRace, stepRace } from './race'
@@ -64,26 +65,38 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
 
   function batch(parent: T.Group, type: string, map: T.Texture | null = null) {
     const matches = parent.children.filter((child): child is T.InstancedMesh =>
-      child instanceof T.InstancedMesh && child.geometry.type === type && child.material.map === map)
+      child instanceof T.InstancedMesh && child.name !== 'forest' && child.geometry.type === type && child.material.map === map)
     expect(matches, type).toHaveLength(1)
     const mesh = matches[0]!
     expect(mesh.instanceColor?.count).toBe(mesh.count)
     return mesh
   }
+  const chunks = slope.children.filter(child => child.name === 'piste')
+  expect(chunks.length).toBeGreaterThan(course.length / MOUNTAIN.chunk)
+  expect(slope.rotation.x).toBe(0)
+  const ice = slope.children.filter((child): child is T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> => child instanceof T.Mesh && child.name === 'ice')
+  expect(ice.length).toBe(course.ice.length)
+  for (const patch of ice) {
+    expect(patch.material.map).toBe(textures?.ice ?? null)
+    const positions = patch.geometry.getAttribute('position')
+    for (let i = 0; i < positions.count; i += 7) {
+      const y = course.height(-positions.getZ(i), positions.getX(i))
+      expect(positions.getY(i) - y).toBeCloseTo(.025, 3)
+    }
+  }
   const boxes = batch(slope, 'BoxGeometry')
-  const roadsideTrees = 2 * Math.ceil((course.length + 150 + 16) / 4)
+  const roadsideTrees = 2 * Math.ceil((course.length + 150 + 12) / MOUNTAIN.treeSpacing)
   const rocks = course.obstacles.filter(o => o.kind === 'rock')
   const trees = course.obstacles.filter(o => o.kind === 'tree')
   const pineCount = roadsideTrees + trees.length
-  const markers = 2 * (Math.ceil((course.length + 150) / 12) + 1)
+  const markers = 2 * (Math.ceil((course.length + 150) / MOUNTAIN.markerSpacing) + 1)
   const finish = 2 + 4 * course.halfWidth
-  expect(boxes.count).toBe(2 * markers + 13 * course.ice.length + 6 * course.gates.length
-    + 1 + finish + (textures ? 0 : pineCount))
+  expect(boxes.count).toBe(2 * markers + 6 * course.gates.length
+    + finish + (textures ? 0 : pineCount))
 
   const matrix = new T.Matrix4()
   const up = new T.Vector3(0, 1, 0)
   if (textures) {
-    expect(batch(slope, 'BoxGeometry', textures.ice).count).toBe(course.ice.length)
     expect(horizon.children).toHaveLength(1)
     const sky = horizon.children[0]
     expect(sky instanceof T.Mesh && sky.material.map).toBe(textures.backdrop)
@@ -95,7 +108,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
       obstacles.forEach(({ x, s }, i) => {
         pictures.getMatrixAt(offset + i, matrix)
         const foot = new T.Vector3(0, -.5 + 12 / pixels, 0).applyMatrix4(matrix)
-        expect(foot.distanceTo(new T.Vector3(x, 0, -s))).toBeLessThan(.001)
+        expect(foot.distanceTo(new T.Vector3(x, course.height(s, x), -s))).toBeLessThan(.001)
         expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)
       })
     }
@@ -122,7 +135,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
   course.gates.forEach(({ s, x, width }, i) => {
     for (const side of [-1, 1]) {
       const pole = poles.find(p => Math.abs(p.s - s) < .001 && Math.abs(p.x - (x + side * width / 2)) < .001)
-      expect(pole?.y).toBe(1.5)
+      expect(pole?.y).toBeCloseTo(course.height(s, pole!.x) + 1.5, 3)
       expect(pole?.color).toBe(i % 2 ? 0x0757ed : 0xed180e)
     }
   })
@@ -132,7 +145,7 @@ it('projects positive steering to screen right and disposes the actual scene gra
   const race = createRace({ skierClass: 'master', seed: 2, playerName: 'Ada',
     playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }) })
   race.phase = 'racing'
-  race.racers[0]!.state.speed = 20
+  Object.assign(race.racers[0]!.state, { vs: 20, speed: 20 })
   const host = document.createElement('div')
   const textures = fullArt()
   const disposeMap = vi.fn()
@@ -144,9 +157,9 @@ it('projects positive steering to screen right and disposes the actual scene gra
   const [scene, camera] = render.mock.lastCall!
   scene.updateMatrixWorld()
   const slope = camera.parent!
-  const piste = slope.children.find(child => child instanceof T.Mesh && child.geometry.type === 'BufferGeometry')!
+  const piste = scene.getObjectByName('piste')!
   expect(piste instanceof T.Mesh && piste.material.map).toBe(textures.snow)
-  const ray = new T.Raycaster(new T.Vector3(.1, 5, -1), new T.Vector3(0, -1, 0))
+  const ray = new T.Raycaster(new T.Vector3(.1, 5, -1.3), new T.Vector3(0, -1, 0))
   expect(ray.intersectObject(piste)).toHaveLength(1)
   const player = slope.getObjectByName('skier-0')!
   expect(player.position.x).toBeCloseTo((race.racers[0]!.state.x + next.racers[0]!.state.x) / 2)
@@ -195,7 +208,7 @@ it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible
     for (const { id, state } of race.racers) {
       const root = scene.getObjectByName('skier-' + id)!
       expect(root.visible).toBe(true)
-      expect(root.position.toArray()).toEqual([state.x, 0, -state.s])
+      expect(root.position.toArray()).toEqual([state.x, state.airborne ? state.y : race.course.height(state.s, state.x), -state.s])
       if (!start) continue
       root.traverse(child => {
         if (child instanceof T.Mesh) expect(child.material.fog).toBe(false)
@@ -227,15 +240,78 @@ it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible
   const scene = check(false)
   const body = scene.getObjectByName('skier-1')!.children[0]!
   const material = (body.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>).material
-  expect(body.rotation.z).not.toBe(0)
+  const wobble = body.rotation.z
+  expect(wobble).not.toBe(0)
   expect(material.transparent).toBe(true)
   expect(material.opacity).toBeGreaterThan(0)
   expect(material.opacity).toBeLessThan(1)
   rival.x += 5
   rival.missSlow = 0
   check(false)
-  expect(body.rotation.z).toBe(0)
+  expect(body.rotation.z).not.toBe(wobble)
   expect(material.transparent).toBe(false)
   expect(material.opacity).toBe(1)
+  view.dispose()
+})
+
+it.each(SKIER_CLASSES)('follows the fall line above the ground with the horizon in view on %s', skierClass => {
+  const race = createRace({ skierClass, seed: 17, playerName: 'Ada',
+    playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }) })
+  const host = document.createElement('div')
+  const view = createScene(host, race, fullArt())
+  const { course } = race
+  const state = race.racers[0]!.state
+  for (const [width, height] of [[1600, 900], [600, 500]]) {
+    Object.defineProperties(host, {
+      clientWidth: { configurable: true, value: width }, clientHeight: { configurable: true, value: height },
+    })
+    view.resize()
+    for (let s = 0; s <= course.length; s += 17) {
+      const x = course.center(s)
+      Object.assign(state, { s, x, y: course.height(s, x), speed: 30, edge: .6 })
+      view.draw(race, race, 1, 1)
+      const [scene, camera] = render.mock.lastCall!
+      scene.updateMatrixWorld()
+      const p = camera.position
+      expect(p.y).toBeGreaterThan(course.height(-p.z, p.x) + 1)
+      expect(p.y).toBeGreaterThan(state.y)
+      expect(camera.rotation.x).toBeLessThan(0)
+      expect(camera.fov).toBeLessThanOrEqual(VIEW.fov + VIEW.boost)
+      const horizon = new T.Vector3(p.x, p.y, p.z - 500).project(camera)
+      expect(horizon.y).toBeGreaterThan(0)
+      expect(horizon.y).toBeLessThan(1)
+      const root = scene.getObjectByName('skier-0')!
+      const skier = root.position.clone().project(camera)
+      expect(Math.abs(skier.x)).toBeLessThan(.5)
+      expect(skier.y).toBeGreaterThan(-.95)
+      expect(skier.y).toBeLessThan(0)
+      if (course.surface(s, x).ds < -.6) expect(skier.y).toBeLessThan(-1 / 3)
+      const { ds, dx } = course.surface(s, x)
+      const up = new T.Vector3(0, 1, 0).applyQuaternion(root.quaternion)
+      expect(up.dot(new T.Vector3(-dx, 1, ds).normalize())).toBeCloseTo(1)
+    }
+  }
+  view.dispose()
+})
+
+it('keeps an airborne skier above the shadow and the valley at a fixed elevation', () => {
+  const race = createRace({ skierClass: 'master', seed: 2, playerName: 'Ada',
+    playerProfile: getControlProfile({ speed: 90, turning: 90, balance: 90, stamina: 90 }) })
+  const view = createScene(document.createElement('div'), race)
+  const { course } = race
+  const state = race.racers[0]!.state
+  const floor = course.height(course.length, course.center(course.length)) - MOUNTAIN.valleyDepth
+  for (const s of [170, 2000]) {
+    const x = course.center(s)
+    const y = course.height(s, x)
+    Object.assign(state, { s, x, y: y + 1.5, vs: 28, vy: -8, airborne: true })
+    view.draw(race, race, 1, 1)
+    const [scene] = render.mock.lastCall!
+    expect(scene.getObjectByName('valley')!.position.y).toBeCloseTo(floor)
+    expect(scene.getObjectByName('skier-0')!.position.y).toBeCloseTo(y + 1.5)
+    const shadow = scene.getObjectByName('shadow-0')!
+    expect(shadow.position.y).toBeGreaterThan(y)
+    expect(shadow.position.y).toBeLessThan(y + .05)
+  }
   view.dispose()
 })

@@ -1,5 +1,6 @@
 import type { SkierClass } from '../skier'
 import { CLASSES, OPPONENTS, START_SPACING, TERRAIN as t } from './config'
+import { createTerrain } from './terrain'
 import { createRng } from './rng'
 import type { Course, Obstacle, Point } from './types'
 
@@ -16,10 +17,10 @@ export const startLanes: readonly number[] = Array.from({ length: OPPONENTS + 1 
 
 export function generateCourse(skierClass: SkierClass, seed: number): Course {
   const c = CLASSES[skierClass]
-  const { length, slope, halfWidth } = c
+  const { length, halfWidth } = c
   const random = createRng(seed)
-  const phase = random() * Math.PI * 2
-  const center = (s: number) => c.bend * (Math.sin(phase + s * Math.PI * 2 / t.wavelength) - Math.sin(phase))
+  const terrain = createTerrain(skierClass, seed)
+  const { center } = terrain
   const side = () => random() < .5 ? -1 : 1
   const first = side()
   const gates = Array.from({ length: c.gateCount }, (_, i) => {
@@ -55,5 +56,5 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     const x = center(s) + (random() - .5) * (2 * halfWidth - t.iceWidth)
     return { s, x, width: t.iceWidth, length: t.iceLength }
   })
-  return { skierClass, length, slope, halfWidth, center, gates, obstacles, ice }
+  return { skierClass, length, halfWidth, ...terrain, gates, obstacles, ice }
 }

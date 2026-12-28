@@ -11,7 +11,8 @@ export interface Course {
   skierClass: SkierClass
   length: number
   halfWidth: number
-  slope: number
+  height: (s: number, x: number) => number
+  surface: (s: number, x: number) => { y: number, ds: number, dx: number }
   center: (s: number) => number
   gates: Gate[]
   obstacles: Obstacle[]
@@ -20,7 +21,13 @@ export interface Course {
 export interface Input { steer: number, tuck: boolean, brake: boolean }
 export interface RacerState extends Point {
   speed: number
+  vs: number
   vx: number
+  y: number
+  vy: number
+  airborne: boolean
+  landingImpact: number // normal speed in m/s on touchdown
+  heading: number // radians towards +x from -z
   edge: number // signed fraction of full edge angle
   stamina: number
   tucking: boolean

@@ -56,7 +56,7 @@ function setup() {
         race.phase = 'racing'
         const state = race.racers[0]!.state
         if (result === 'dnf') state.elapsed = TIME_LIMIT - .01
-        else Object.assign(state, { elapsed: result === 'last' ? 210 : 30, s: race.course.length - .01, speed: 12 })
+        else Object.assign(state, { elapsed: result === 'last' ? 210 : 30, s: race.course.length - .01, vs: 12, speed: 12 })
       }
       return scene
     })
@@ -256,10 +256,13 @@ it('calls out the lost speed only while recovering and keeps the field labelled'
   const { start, scene, host } = setup()
   start()
   const race = scene.draw.mock.lastCall![1] as Race
+  const descent = host.querySelector('.race-descent')!
+  const drop = Math.round(-race.course.height(race.course.length, race.course.center(race.course.length)))
+  expect(descent.textContent).toMatch(new RegExp('° ↘ ' + drop + ' m$'))
   const gate = race.course.gates[0]!
   race.phase = 'racing'
   race.countdown = 0
-  Object.assign(race.racers[0]!.state, { s: gate.s - .01, x: gate.x + gate.width, speed: 15 })
+  Object.assign(race.racers[0]!.state, { s: gate.s - .01, x: gate.x + gate.width, vs: 15, speed: 15 })
   tick(2)
   expect(host.textContent).toContain('Missed gate! You lost speed')
   expect(host.querySelector('.race-miss .race-speed')).toBeTruthy()

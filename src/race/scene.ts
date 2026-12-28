@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { RaceTextures } from './art'
-import { OPPONENTS, START_SPACING } from './config'
+import { OPPONENTS, START_SPACING, VIEW as v } from './config'
 import { landscape, skier } from './models'
 import type { Race } from './types'
 
@@ -30,30 +30,31 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
 
   try {
     host.prepend(renderer.domElement)
-    const { slope, highlight, horizon } = landscape(scene, race.course, textures)
-    const camera = new T.PerspectiveCamera(55, 1, .1, race.course.length + 300)
-    // The entire piste, including the camera, pitches downhill. In its
-    // local frame forward is -Z, so +X (positive steer) is screen right.
-    slope.add(camera)
-    camera.position.set(race.racers[0]!.state.x, 4.3, 7.5)
-    camera.rotation.x = -.235
+    const { markGate, horizon } = landscape(scene, race.course, textures)
+    const { course } = race
+    const camera = new T.PerspectiveCamera(v.fov, 1, .1, v.far)
+    scene.add(camera)
+    camera.position.x = race.racers[0]!.state.x
+    camera.rotation.order = 'YXZ'
+    let lift = v.above
     const models = race.racers.map(({ id }) => {
       const model = skier(id)
+      model.shadow.name = 'shadow-' + id
       model.root.name = 'skier-' + id
-      slope.add(model.root)
+      scene.add(model.root, model.shadow)
       return { ...model, bounds: new T.Box3() }
     })
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     const projection = new T.Matrix4()
-    // Project the skier silhouettes in slope coordinates, ignoring depth for overlap.
+    // Project the skier silhouettes in world coordinates, ignoring depth for overlap.
     function updateOverlap() {
       camera.updateMatrix()
       projection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix)
       for (let i = 0; i < models.length; i++) {
         const { root, bounds, setOverlap } = models[i]!
-        const { x, z } = root.position
-        bounds.min.set(x - .55, 0, z - .55)
-        bounds.max.set(x + .55, 2, z + .55)
+        const { x, y, z } = root.position
+        bounds.min.set(x - .55, y, z - .55)
+        bounds.max.set(x + .55, y + 2, z + .55)
         bounds.applyMatrix4(projection)
         bounds.min.z = bounds.max.z = 0
         if (i) setOverlap(z < camera.position.z && bounds.intersectsBox(models[0]!.bounds))
@@ -69,40 +70,73 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       camera.updateProjectionMatrix()
     }
 
+    const normal = new T.Vector3(), right = new T.Vector3(), back = new T.Vector3()
+    const basis = new T.Matrix4()
+    const face = new T.Vector3(0, 0, 1)
+    const { damp, degToRad, smoothstep } = T.MathUtils
+
     function draw(previous: Race, current: Race, alpha: number, dt: number) {
       const player = models[0]!.root.position
       for (let i = 0; i < models.length; i++) {
-        const { root, body } = models[i]!
+        const { root, body, shadow, crouch } = models[i]!
         const a = previous.racers[i]!.state
         const b = current.racers[i]!.state
         const edge = lerp(a.edge, b.edge, alpha)
         const tuck = lerp(+a.tucking, +b.tucking, alpha)
         const fall = Math.min(1, lerp(a.stumble, b.stumble, alpha) * 5)
         const s = lerp(a.s, b.s, alpha)
-        root.position.set(lerp(a.x, b.x, alpha), 0, -s)
+        const x = lerp(a.x, b.x, alpha)
+        const heading = lerp(a.heading, b.heading, alpha)
+        const { y, ds, dx } = course.surface(s, x)
+        const air = a.airborne || b.airborne
+        root.position.set(x, air ? Math.max(y, lerp(a.y, b.y, alpha)) : y, -s)
+        normal.set(-dx, 1, ds).normalize()
+        shadow.position.set(x, y + .035, -s)
+        shadow.quaternion.setFromUnitVectors(face, normal)
+        const sin = Math.sin(heading), cos = Math.cos(heading)
+        const grade = air ? b.vy / Math.max(1, Math.hypot(b.vs, b.vx)) : ds * cos + dx * sin
+        back.set(-sin, -grade, cos).normalize()
+        right.crossVectors(normal, back).normalize()
+        normal.crossVectors(back, right)
+        root.quaternion.setFromRotationMatrix(basis.makeBasis(right, normal, back))
         const wobble = b.missSlow && !reducedMotion?.matches ? .38 * Math.sin(b.elapsed * 22) : 0
-        root.rotation.y = -edge * .44
-        body.rotation.z = wobble - edge * .52 + fall * (1 + .35 * Math.sin(b.elapsed * 28))
-        body.rotation.x = -.23 - tuck * .84
-        body.position.y = .78 - tuck * .13 - fall * .24
+        const lean = edge * Math.min(v.lean, b.speed / v.fast)
+        body.rotation.z = wobble - lean - right.y + fall * (1 + .35 * Math.sin(b.elapsed * 28))
+        body.rotation.x = -Math.atan(grade) * .75 - .23 - tuck * .84 - (air ? .42 : 0)
+        const flex = air ? v.airCrouch : Math.min(v.bumpCrouch, Math.abs(a.vy - b.vy) * .2)
+        crouch(damp(body.position.y, .78 - tuck * .13 - fall * .24 - flex, v.flex, dt))
       }
       const state = current.racers[0]!.state
-      const gate = race.course.gates[state.nextGate]
-      highlight.visible = !!gate
-      if (gate) highlight.position.set(gate.x, 0, -gate.s)
-      horizon.position.z = player.z
-      camera.position.x = T.MathUtils.damp(camera.position.x, player.x, 6, dt)
-      // Leave room for the opposite outer lane even when the player starts at an edge.
-      const startDistance = (OPPONENTS * START_SPACING + 2) / (camera.aspect * Math.tan(T.MathUtils.degToRad(55 / 2)))
-      const back = Math.max(0, startDistance - 7.5) * (1 - T.MathUtils.smoothstep(state.s, 0, 24))
-      camera.position.z = player.z + 7.5 + back
-      camera.position.y = 4.3 + back * .45
-      if (textures?.backdrop) horizon.position.copy(camera.position)
-      const fov = T.MathUtils.damp(camera.fov, 55 + state.speed * .22, 4, dt)
-      if (Math.abs(fov - camera.fov) > .001) {
-        camera.fov = fov
-        camera.updateProjectionMatrix()
-      }
+      markGate(state.nextGate)
+
+      const s = -player.z
+      const start = 1 - smoothstep(s, 0, v.launch)
+      const lanes = (OPPONENTS * START_SPACING + 2) / (camera.aspect * Math.tan(degToRad(v.fov / 2)))
+      const distance = v.back + Math.max(0, lanes - v.back) * start
+      const bend = (course.center(s + v.look) - course.center(s)) / v.look * (1 - start)
+      const pos = camera.position
+      const trail = player.x - bend * distance
+      pos.x = trail + T.MathUtils.clamp(damp(pos.x - trail, 0, v.follow, dt), -v.lateralLag, v.lateralLag)
+      pos.z = player.z + distance
+      const ground = course.height(-pos.z, pos.x)
+      const speed = Math.min(1, state.speed / v.fast)
+      camera.fov = damp(camera.fov, v.fov + v.boost * speed, v.pitchResponse, dt)
+      camera.updateProjectionMatrix()
+      const maxPitch = degToRad(camera.fov / 2 - v.horizonMargin)
+      const maxLift = distance * Math.tan(maxPitch + degToRad(v.framing))
+      const above = Math.max(ground - player.y, 0) + v.above + (distance - v.back) * .35
+      lift = start === 1 ? above : damp(lift, Math.min(above, maxLift), v.follow, dt)
+      pos.y = Math.max(ground + v.clearance, player.y + lift)
+      const target = course.height(s + v.look, player.x + bend * v.look)
+      const pitch = Math.atan2(pos.y - target, (distance + v.look) * Math.hypot(1, bend))
+      // Reserve sky even when the slope itself exceeds half the vertical field of view.
+      const down = Math.min(pitch, maxPitch)
+      camera.rotation.x = start === 1 ? -down : damp(camera.rotation.x, -down, v.pitchResponse, dt)
+      camera.rotation.y = damp(camera.rotation.y, -Math.atan(bend), v.follow, dt)
+      camera.rotation.z = reducedMotion?.matches ? 0 :
+        damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.pitchResponse, dt)
+      horizon.position.copy(pos)
+      horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
       updateOverlap()
       renderer.render(scene, camera)
     }

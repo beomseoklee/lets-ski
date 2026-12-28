@@ -4,8 +4,10 @@ import { CLASSES, TERRAIN } from './config'
 import { distanceToSegment, generateCourse, startLanes } from './course'
 
 it('repeats the same layout and bends for a seed', () => {
-  const { center, ...layout } = generateCourse('advanced', 0)
-  const { center: again, ...repeat } = generateCourse('advanced', 0)
+  const { center, surface, height, ...layout } = generateCourse('advanced', 0)
+  const { center: again, surface: surface2, height: height2, ...repeat } = generateCourse('advanced', 0)
+  expect(surface(252, 0)).toEqual(surface2(252, 0))
+  expect(height(90, 5)).toBe(height2(90, 5))
   expect(repeat).toEqual(layout)
   expect(again(423)).toBe(center(423))
   expect(center(0)).toBe(0)

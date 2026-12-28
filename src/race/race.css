@@ -17,8 +17,9 @@
   background: var(--ink);
 }
 .race-view canvas { display: block; width: 100%; height: 100% }
-.race-stats, .race-notice, .race-track { position: absolute; background: #102e49ed }
-.race-stats, .race-controls {
+.race-stats, .race-notice, .race-track { position: absolute }
+.race-stats > div, .race-notice, .race-track { background: #102e49ed }
+.race-stats > div, .race-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -26,7 +27,8 @@
   gap: .25rem .75rem;
   padding: .55rem .9rem;
 }
-.race-stats { inset: 0 0 auto }
+.race-stats { inset: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between }
+.race-stats > div { border-radius: 0 0 .6rem .6rem; white-space: nowrap }
 .race-stats strong { color: var(--accent); font-size: 1.2em }
 .race-stats progress { width: 5em; accent-color: var(--accent) }
 .race-notice {
@@ -57,7 +59,9 @@
 @media (max-width: 46rem) {
   .race-view { aspect-ratio: 6 / 5 }
   .race-stats, .race-controls, .race-results { font-size: 14px }
-  .race-stats { padding: .25rem .5rem; gap: .1rem .4rem }
+  .race-stats > div { flex-direction: column; gap: 0; padding: .25rem .4rem; font-size: clamp(11px, 3vw, 14px) }
+  .race-stats > div:first-child { align-items: flex-start }
+  .race-stats > div:last-child { align-items: flex-end }
   .race-results { table-layout: fixed }
   .race-results :is(th,td) { padding: .25rem .1rem }
   .race .panel { padding: .6rem }

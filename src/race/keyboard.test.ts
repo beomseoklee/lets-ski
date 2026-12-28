@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
+import { turnRate } from './handling'
 import { createRace, createRng, getHandling, stepRace, stepRacer, TIME_LIMIT, type Race, type Input } from './index'
 
-// Watch the next flags, roughly estimate slide, and react to what was
+// Watch the next flags, estimate the turn already in progress, and react to what was
 // visible 200 ms ago. Reconsider keys every tenth of a second.
-function run(race: Race, ability: number, seed: number, compete: boolean) {
+function run(race: Race, ability: number, seed: number, compete: boolean, steerKeys = true) {
   const { course } = race
   const h = getHandling(getControlProfile({ speed: ability, turning: ability, balance: ability, stamina: ability }))
   const random = createRng(seed + 500)
@@ -15,13 +16,20 @@ function run(race: Race, ability: number, seed: number, compete: boolean) {
   let state = race.racers[0]!.state
   let crashes = 0
   for (let tick = 0; state.finishTime === null && state.elapsed < TIME_LIMIT; tick++) {
-    if (tick % 6 === 0) {
+    if (steerKeys && tick % 6 === 0) {
       const gate = course.gates[state.nextGate]
-      const target = gate && gate.s - state.s < 48 ? gate.x + aim[state.nextGate]! : course.center(state.s + 25)
-      const error = target - state.x - state.vx * (.3 + random() * .2) + random() - .5
-      const steer = Math.abs(error) > 1.2 ? Math.sign(error) : 0
-      const tuck = Math.abs(error) < 5 && state.stamina > (input.tuck ? 20 : 45)
-      pending.push({ steer, tuck, brake: false })
+      const next = course.gates[state.nextGate + 1]
+      const distance = gate ? gate.s - state.s : course.length - state.s
+      const ahead = Math.max(distance, state.vs * .62, 6)
+      const exit = gate && next ? (next.x - gate.x) / (next.s - gate.s) : 0
+      const target = gate ? gate.x + aim[state.nextGate]! + exit * (ahead - distance) : course.center(course.length)
+      const rate = turnRate(h, state.speed)
+      const drift = rate * (state.edge / h.edgeResponse + (pending[0]!.steer + pending[1]!.steer) * .09)
+      const error = Math.atan2(target - state.x - state.vx * .25 + random() - .5, ahead - state.vs * .25) - state.heading - drift
+      const steer = Math.abs(error) > rate * .07 ? Math.sign(error) : 0
+      const brake = state.vs > 25 && distance < state.vs && Math.abs(Math.atan(exit) - state.heading) > rate * .9
+      const tuck = !brake && Math.abs(error) < .12 && state.stamina > (input.tuck ? 20 : 45)
+      pending.push({ steer, tuck, brake })
       input = pending.shift()!
     }
     // Only the class-level attempt needs a full field for podium measurements.
@@ -39,6 +47,7 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   const ability = [10, 30, 48, 68, 88][i]!
   const count = 40
   const totals = new Map<number, { misses: number, crashes: number, time: number }>()
+  const idle = { crashes: 0, misses: 0 }
   let places = 0
   let podiums = 0
   for (let seed = 0; seed < count; seed++) {
@@ -49,6 +58,9 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
     for (const n of new Set([10, 60, 90, ability])) {
       const result = run(race, n, seed, n === ability)
       if (n === ability) {
+        const straight = run(race, n, seed, false, false)
+        idle.crashes += straight.crashes
+        idle.misses += straight.misses
         places += result.place
         if (result.place <= 3) podiums++
       }
@@ -59,11 +71,15 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
       totals.set(n, row)
     }
   }
+  const controlled = totals.get(ability)!
+  expect(controlled.misses).toBeLessThan(idle.misses * .6)
+  expect(controlled.crashes).toBeLessThan(idle.crashes * .6)
+  expect(controlled.crashes / count).toBeLessThan(1)
   const low = totals.get(10)!
   for (const n of [60, 90]) {
     const high = totals.get(n)!
-    expect(high.misses).toBeLessThan(low.misses * .6)
-    expect(high.crashes).toBeLessThan(low.crashes * .6)
+    expect(high.misses / count).toBeLessThan(3)
+    expect(high.crashes / count).toBeLessThan(1)
     expect(high.time).toBeLessThan(low.time)
   }
   if (level === 'beginner') {

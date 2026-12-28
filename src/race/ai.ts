@@ -1,6 +1,6 @@
 import { getControlProfile, type SkierClass } from '../skier'
-import { CLASSES, DRIVER as d, MOTION, OPPONENTS } from './config'
-import { getHandling } from './handling'
+import { CLASSES, DRIVER as d, OPPONENTS } from './config'
+import { getHandling, turnRate } from './handling'
 import { initialState } from './physics'
 import { createRng } from './rng'
 import type { Course, Driver, Handling, Input, Racer, RacerState } from './types'
@@ -30,28 +30,38 @@ export function createOpponents(level: SkierClass, course: Course, seed: number)
 }
 
 export function aiInput(state: RacerState, handling: Handling, course: Course, driver: Driver): Input {
-  const gate = course.gates[state.nextGate]
-  const plan = driver.targets[state.nextGate]
-  const previous = course.gates[state.nextGate - 1]
-  const waiting = plan && previous && state.s - previous.s < state.speed * plan.delay
-  let target = gate && plan ? gate.x + plan.error : course.center(course.length)
-  if (waiting) target = previous.x
-
+  const { s, x, vs, heading, nextGate } = state
+  const gate = course.gates[nextGate]
+  const plan = driver.targets[nextGate]
+  const finish = { s: course.length, x: course.center(course.length) }
+  const distance = (gate ?? finish).s - s
+  const target = gate && plan ? gate.x + plan.error : finish.x
+  const look = Math.max(d.minLook, vs * (d.lookTime - (plan?.delay ?? 0) / 2))
+  const after = course.gates[nextGate + 1] ?? finish
+  let aim = target
+  let ahead = distance
+  if (gate && distance < look) {
+    aim += (after.x - target) * (look - distance) / (after.s - gate.s)
+    ahead = look
+  }
   for (const o of course.obstacles) {
-    const ahead = o.s - state.s
-    if (ahead > d.avoidAhead) break
-    if (ahead < 0 || (gate && o.s > gate.s)) continue
-    const projected = state.x + (target - state.x) * ahead / ((gate?.s ?? course.length) - state.s)
-    if (Math.abs(projected - o.x) < o.radius + d.margin) {
-      const side = Math.sign(projected - o.x) || 1
-      target = o.x + side * (o.radius + d.margin)
+    const gap = o.s - s
+    if (gap > look * d.avoid) break
+    if (gap <= 0 || gap > distance) continue
+    const offset = x + (target - x) * gap / distance - o.x
+    if (Math.abs(offset) < o.radius + d.margin) {
+      aim = o.x + Math.sign(offset || target - o.x || 1) * (o.radius + d.margin)
+      ahead = gap
       break
     }
   }
-  // Account for residual slide and the time it takes to flatten the skis.
-  const carve = Math.max(d.minCarve, Math.min(handling.maxCarve, state.speed * MOTION.carve))
-  const drift = state.vx / handling.grip + carve * state.edge / handling.edgeResponse
-  const steer = Math.max(-1, Math.min(1, (target - state.x - driver.skill * drift) / (carve * d.aimTime)))
-  const tuck = !waiting && state.stamina > (state.tucking ? d.reserve : d.resume) && Math.abs(steer) < d.tuckSteer
-  return { steer, tuck, brake: false }
+  const rate = turnRate(handling, state.speed)
+  const drift = state.edge * rate / handling.edgeResponse
+  const angle = Math.atan2(aim - x, ahead) - heading - driver.skill * drift
+  const steer = Math.max(-1, Math.min(1, angle / (rate * d.aimTime)))
+  const turn = gate ? Math.abs(Math.atan2(after.x - gate.x, after.s - gate.s) - heading) : 0
+  const brake = vs > d.minBrake && (Math.abs(angle) * vs > rate * ahead ||
+    distance < vs * d.brakeAhead && turn > rate * d.entry)
+  const tuck = !brake && state.stamina > (state.tucking ? d.reserve : d.resume) && Math.abs(steer) < d.tuckSteer
+  return { steer, tuck, brake }
 }

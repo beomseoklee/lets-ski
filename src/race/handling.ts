@@ -1,13 +1,12 @@
 import { MOTION as m } from './config'
-import type { ControlProfile } from './types'
+import type { ControlProfile, Handling } from './types'
 
 export function getHandling(profile: ControlProfile) {
   const { turnResponse, stability, topSpeed, staminaDrain } = profile
   return {
-    edgeResponse: turnResponse * m.edgeScale + stability ** 2 * m.edgeBonus,
+    edgeResponse: m.response + turnResponse,
     grip: m.gripBase + stability * m.gripBonus,
-    speedLossInTurn: m.turnLoss * (1 - stability),
-    maxCarve: m.carveBase + stability * m.carveBonus,
+    turnRate: m.turnBase + m.turnScale * (turnResponse + stability),
     maxSpeed: topSpeed,
     tuckGain: m.tuckGain + stability * m.tuckBonus,
     brakePower: m.brakeBase + stability * m.brakeBonus,
@@ -15,4 +14,8 @@ export function getHandling(profile: ControlProfile) {
     stumbleRecovery: m.stumble * (1 - stability),
     staminaDrain,
   }
+}
+
+export function turnRate(h: Handling, speed: number) {
+  return h.turnRate / (1 + speed / m.turnSpeed)
 }

@@ -2,20 +2,30 @@ import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { aiInput, createDriver, generateCourse, getHandling, initialState, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
 
-const course = { ...generateCourse('beginner', 1), center: () => 0, gates: [], obstacles: [], ice: [] }
+function plane(pitch: number) {
+  const ds = -Math.tan(pitch * Math.PI / 180)
+  const height = (s: number) => ds * s
+  return { ...generateCourse('beginner', 1), length: 5000, halfWidth: 100, center: () => 0,
+    gates: [], obstacles: [], ice: [], height, surface: (s: number) => ({ y: height(s), ds, dx: 0 }) }
+}
+const course = plane(18)
 const h = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10 }))
 const idle = { steer: 0, tuck: false, brake: false }
-const moving = { ...initialState(), speed: h.maxSpeed }
+const vs = h.maxSpeed * Math.cos(Math.PI / 10)
+const moving = { ...initialState(), speed: h.maxSpeed, vs, vy: course.height(vs) }
 
 it('checks intermediate x at every crossing once and interpolates the finish', () => {
   const gates = [{ s: .02, x: 0, width: .05 }, { s: .08, x: 1, width: .2 }]
-  const start = { ...moving, vx: 10 }
+  const start = { ...moving, vx: 10, speed: Math.hypot(moving.speed, 10) }
   const a = stepRacer(start, idle, h, { ...course, gates })
   expect(a.x).toBeGreaterThan(.1)
   expect(a).toMatchObject({ nextGate: 2, missed: 1, missSlow: MISS_SLOW })
-  expect(a.speed).toBeCloseTo(start.speed * MISS_SPEED)
+  expect(a.speed).toBeCloseTo(stepRacer(start, idle, h, course).speed * MISS_SPEED)
   const recovering = stepRacer(a, idle, h, { ...course, gates })
-  expect(recovering.speed).toBeGreaterThan(a.speed)
+  expect(recovering.vs).toBeGreaterThan(a.vs)
+  let glide = recovering
+  for (let i = 0; i < 60; i++) glide = stepRacer(glide, idle, h, course)
+  expect(glide.speed).toBeGreaterThan(a.speed)
   expect(recovering.missSlow).toBeCloseTo(MISS_SLOW - STEP)
   expect(recovering.missed).toBe(1)
   const end = stepRacer(start, idle, h, { ...course, length: a.s / 2 })
@@ -53,7 +63,7 @@ it('trades stamina and steering for tuck speed and slows on braking or exhaustio
 })
 
 it('slides farther on ice and returns from deep snow', () => {
-  const slide = { ...moving, vx: 5 }
+  const slide = { ...moving, vx: 5, speed: Math.hypot(moving.speed, 5) }
   const ice = [{ s: 0, x: 0, length: 20, width: 10 }]
   expect(stepRacer(slide, idle, h, { ...course, ice }).vx).toBeGreaterThan(stepRacer(slide, idle, h, course).vx)
   let a = { ...moving, x: course.halfWidth + 10 }
@@ -81,4 +91,78 @@ it.each(SKIER_CLASSES)('finishes sooner by taking gates than skiing straight on 
   expect(clean.missed).toBe(0)
   expect(straight.missed).toBeGreaterThan(0)
   expect(straight.finishTime).toBeGreaterThan(clean.finishTime!)
+})
+
+it('calibrates drag at 18 degrees and responds to steep faces and benches', () => {
+  for (const n of [10, 90]) {
+    const ability = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n }))
+    let state = initialState()
+    for (let i = 0; i < 60 * 45; i++) state = stepRacer(state, idle, ability, course)
+    expect(state.speed / ability.maxSpeed).toBeCloseTo(1, 2)
+    expect(state.speed).toBeCloseTo(Math.hypot(state.vs, state.vx, state.vy))
+    const steep = plane(34), bench = plane(4)
+    const before = state.speed
+    for (let i = 0; i < 180; i++) state = stepRacer(state, idle, ability, steep)
+    expect(state.speed).toBeGreaterThan(before + 3)
+    for (let i = 0; i < 180; i++) state = stepRacer(state, idle, ability, bench)
+    expect(state.speed).toBeLessThan(before)
+  }
+})
+
+it('carves tighter with training, loses speed across the hill and recentres on release', () => {
+  const strong = getHandling(getControlProfile({ speed: 10, turning: 90, balance: 90, stamina: 10 }))
+  function turn(handling: typeof h) {
+    let state = moving
+    for (let i = 0; i < 60; i++) state = stepRacer(state, { ...idle, steer: 1 }, handling, course)
+    return state
+  }
+  const basic = turn(h)
+  let expert = turn(strong)
+  expect(expert.heading).toBeGreaterThan(basic.heading)
+  expect(expert.x).toBeGreaterThan(basic.x)
+  expect(basic.speed).toBeLessThan(moving.speed - .5)
+  for (let i = 0; i < 180; i++) expert = stepRacer(expert, idle, strong, course)
+  expect(Math.abs(expert.heading)).toBeLessThan(.01)
+})
+
+it('leaves a roll, cannot brake or edge in flight and records normal impact only at touchdown', () => {
+  const track = { ...generateCourse('advanced', 28), obstacles: [], gates: [], ice: [] }
+  const strong = getHandling(getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60 }))
+  let state = initialState()
+  while (!state.airborne && !state.finishTime && state.elapsed < TIME_LIMIT) state = stepRacer(state, idle, strong, track)
+  expect(state.airborne).toBe(true)
+  const takeoff = state
+  while (state.airborne && state.elapsed < takeoff.elapsed + 2) {
+    expect(state.y).toBeGreaterThan(track.height(state.s, state.x))
+    expect(state.edge).toBe(0)
+    expect(state.vs).toBe(takeoff.vs)
+    expect(state.vx).toBe(takeoff.vx)
+    state = stepRacer(state, { ...idle, steer: 1, brake: true }, strong, track)
+  }
+  expect(state.airborne).toBe(false)
+  expect(state.y).toBeCloseTo(track.height(state.s, state.x))
+  expect(state.landingImpact).toBeGreaterThan(0)
+  expect(stepRacer(state, idle, strong, track).landingImpact).toBe(0)
+})
+
+it.each(SKIER_CLASSES)('can skate away from rest across the whole %s course', level => {
+  const track = generateCourse(level, 3)
+  for (let s = 0; s < track.length - 5; s += 23) {
+    for (const offset of [0, -track.halfWidth - 3, track.halfWidth + 3]) {
+      const x = track.center(s) + offset
+      let a = { ...initialState(), s, x, y: track.height(s, x) }
+      for (let i = 0; i < 120; i++) a = stepRacer(a, idle, h, track)
+      expect(a.s).toBeGreaterThan(s + 1)
+    }
+  }
+})
+
+it('redirects more of a skid with better balance at equal speed and turning ability', () => {
+  const strong = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 90, stamina: 10 }))
+  const slide = { ...moving, vx: 6, speed: Math.hypot(moving.speed, 6) }
+  const basic = stepRacer(slide, idle, h, course)
+  const expert = stepRacer(slide, idle, strong, course)
+  expect(expert.vx).toBeLessThan(basic.vx)
+  expect(expert.speed).toBeGreaterThan(basic.speed)
+  expect(expert.speed).toBeLessThan(slide.speed)
 })

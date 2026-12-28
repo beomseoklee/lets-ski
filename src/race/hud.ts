@@ -11,13 +11,18 @@ export function createHud(race: Race) {
   const position = el('strong')
   const time = el('span')
   const speed = el('span', { class: 'race-speed' })
-  const gates = el('span')
+  const gates = el('span', { attrs: { title: 'Gates passed and missed' } })
+  const descent = el('span', { class: 'race-descent', attrs: { title: 'Pitch and vertical drop remaining' } })
+  const { course } = race
+  const finish = course.height(course.length, course.center(course.length))
   const stamina = el('progress', { attrs: { max: String(MOTION.stamina), 'aria-label': 'Stamina' } })
   const dots = race.racers.map(r => el('i', { attrs: { title: r.name } }))
   const track = el('div', { class: 'race-track', attrs: { 'aria-label': 'Course progress' } }, ...dots)
   const notice = el('strong', { class: 'race-notice', attrs: { 'aria-live': 'polite' } })
   const viewport = el('div', { class: 'race-view', attrs: { tabindex: '-1' } },
-    el('div', { class: 'race-stats' }, position, time, speed, gates, el('label', {}, 'Stamina ', stamina)),
+    el('div', { class: 'race-stats' },
+      el('div', {}, position, time, speed),
+      el('div', {}, descent, gates, el('label', {}, 'Stamina ', stamina))),
     notice, track)
   let lastPlace = 0
   let lastSpeed = -1
@@ -34,6 +39,10 @@ export function createHud(race: Race) {
       const kmh = Math.round(player.speed * 3.6)
       if (place !== lastPlace) position.textContent = place + ' / ' + dots.length
       if (kmh !== lastSpeed) speed.textContent = kmh + ' km/h'
+      const { ds, y } = course.surface(player.s, player.x)
+      const pitch = Math.round(Math.atan(-ds) * 180 / Math.PI)
+      const terrain = pitch + '° ↘ ' + Math.max(0, Math.round(y - finish)) + ' m'
+      if (descent.textContent !== terrain) descent.textContent = terrain
       if (lastGate !== player.nextGate)
         gates.textContent = player.nextGate - player.missed + ' passed · ' + player.missed + ' missed'
       time.textContent = clock(player.elapsed)

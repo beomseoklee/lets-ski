@@ -37,7 +37,7 @@ it.each(SKIER_CLASSES)('resolves the same field as normal ticks with different p
   race.phase = 'racing'
   const early = createRace({ ...options, skierClass })
   early.phase = 'racing'
-  Object.assign(early.racers[0]!.state, { s: early.course.length - .1, speed: 12 })
+  Object.assign(early.racers[0]!.state, { s: early.course.length - .1, vs: 12, speed: 12 })
   const end = stepRace(early, idle)
   expect(end.phase).toBe('finished')
   expect(early.racers[1]!.state.s).toBe(0)
@@ -99,7 +99,7 @@ it('caps the remaining field even if nobody else can reach the finish', () => {
   const race = createRace(options)
   race.phase = 'racing'
   for (const r of race.racers) r.state.elapsed = TIME_LIMIT - 2 * STEP
-  Object.assign(race.racers[0]!.state, { s: race.course.length - .1, speed: 12 })
+  Object.assign(race.racers[0]!.state, { s: race.course.length - .1, vs: 12, speed: 12 })
   const end = stepRace(race, idle)
   expect(end.phase).toBe('finished')
   expect(end.standings[0]!.dnf).toBe(false)
