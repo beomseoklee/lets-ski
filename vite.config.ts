@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   base: './',
   server: {
-    watch: { ignored: ['**/.worktrees/**'] },
+    watch: { ignored: [fileURLToPath(new URL('.worktrees/**', import.meta.url))] },
   },
   test: {
     environment: 'jsdom',
@@ -11,6 +12,6 @@ export default defineConfig({
       jsdom: { url: 'http://localhost/' },
     },
     include: ['src/**/*.test.ts'],
-    exclude: ['**/.worktrees/**', '**/node_modules/**'],
+    exclude: ['.worktrees/**', '**/node_modules/**'],
   },
 })
