@@ -19,6 +19,7 @@ function tick(count = 1) {
 }
 const disconnect = vi.fn()
 beforeEach(() => {
+  vi.stubGlobal('scrollTo', vi.fn())
   vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
     frames.set(++serial, fn)
     return serial
@@ -78,6 +79,7 @@ it('disables locked cards and ignores a late import after navigation', async () 
 it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, including zero rewards', result => {
   const { start, host, record, options, skier } = setup()
   start(result)
+  const focus = vi.spyOn(HTMLElement.prototype, 'focus')
   tick(10)
   expect(record).toHaveBeenCalledTimes(1)
   const prizeMoney = result === 'winner' ? 200 : result === 'last' ? 10 : 0
@@ -85,6 +87,8 @@ it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, incl
   expect(options.store.get(skier.id)).toMatchObject({ skier: { money: skier.money + prizeMoney } })
   expect(host.textContent).toContain(prizeMoney ? 'Paid' : 'No prize paid')
   expect(document.activeElement).toBe(host.querySelector('h3'))
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+  expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
   expect(frames.size).toBe(0)
 })
 
@@ -95,8 +99,10 @@ it('retries with the same ID, then starts a new race with one loop', () => {
   start('winner')
   tick(3)
   const retry = control('Try saving again')
+  expect(window.scrollTo).toHaveBeenCalledOnce()
   retry.click()
   retry.click()
+  expect(window.scrollTo).toHaveBeenCalledOnce()
   expect(record).toHaveBeenCalledTimes(2)
   expect(record.mock.calls[0]).toEqual(record.mock.calls[1])
   control('Race again').click()
@@ -146,6 +152,7 @@ it('steers right, pauses, respects button focus and never records a quit', () =>
   leave.focus()
   expect(key('Space')).toBe(true)
   leave.click()
+  expect(window.scrollTo).not.toHaveBeenCalled()
   expect(frames.size).toBe(0)
   expect(record).not.toHaveBeenCalled()
 })

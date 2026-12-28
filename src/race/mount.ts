@@ -58,7 +58,8 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
       ' · Balance ' + formatMoney(outcome.skier.money)
   }
   save()
-  heading.focus()
+  heading.focus({ preventScroll: true })
+  window.scrollTo(0, 0)
 }
 
 export function mountRace(container: HTMLElement, options: MountOptions,
