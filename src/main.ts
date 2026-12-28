@@ -1,5 +1,4 @@
 import './styles.css'
+import { mountApp } from './ui/app'
 
-const title = document.createElement('h1')
-title.textContent = document.title
-document.querySelector('#app')?.append(title)
+mountApp(document.querySelector<HTMLElement>('#app')!)

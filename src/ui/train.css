@@ -1,0 +1,37 @@
+.training .train-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+}
+
+.training h3 {
+  margin: 1.5rem 0 .75rem;
+}
+
+.training .train-card {
+  display: flex;
+  flex-direction: column;
+  gap: .625rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.train-card h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.train-cost {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-top: auto;
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.train-card button {
+  min-height: 44px;
+}

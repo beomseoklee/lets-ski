@@ -1,0 +1,57 @@
+.shop .buy-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+}
+
+.shop h3 {
+  margin: 1.5rem 0 .75rem;
+}
+
+.shop .buy-card {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.buy-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 7rem;
+  object-fit: contain;
+  color: var(--muted);
+  background: var(--snow);
+  border-radius: .5rem;
+}
+
+.buy-card h4 {
+  margin: .25rem 0 0;
+  font-size: 1.05rem;
+}
+
+.buy-card .price {
+  margin-top: auto;
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
+}
+
+.buy-card.is-worn {
+  border-color: var(--good);
+}
+
+.buy-decrease {
+  color: var(--danger);
+}
+
+.buy-card button, .buy-worn {
+  min-height: 44px;
+}
+
+.buy-worn {
+  display: grid;
+  place-items: center;
+  color: var(--good);
+}
