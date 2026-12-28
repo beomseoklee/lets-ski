@@ -1,6 +1,15 @@
 # Let's Ski
 
-A single-player, offline ski game for the browser. Create up to five skiers, train them and buy gear. Races are not built yet; Three.js is installed locally for them. The game makes no network calls and uses no CDN.
+A single-player, offline ski game for the browser. Create up to five skiers, train them and buy gear. The game makes no network calls and uses no CDN.
+
+## How to race
+
+Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear orange and a gold helmet. After the countdown, ski between the flags marked with yellow arrows. Each missed gate adds three seconds to your time. Ice reduces grip, and hitting a tree or rock costs speed and control.
+
+- Steer with **← / →** or **A / D**. Release early to allow for slide.
+- Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.
+- Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
+- Finish in the top three to unlock the next class. Results save automatically. A four-minute timeout counts as a DNF and earns no money or XP. Leaving before the race ends discards the run.
 
 ## First-time setup
 
@@ -13,7 +22,7 @@ Run `npm run dev` to start Vite. Use `npm test` to run tests, `npm run typecheck
 ## Layout
 
 - `src/main.ts` mounts the app.
-- `src/ui/` holds the screens. `compete.ts` is the placeholder that race work replaces.
+- `src/ui/` holds the screens.
 - `src/skier/` manages skier state, balance values (`config.ts`) and saves. See its README.
-- `src/race/` will contain races.
+- `src/race/` contains the race simulation, 3D view and results.
 - `public/art/` holds static art.

@@ -1,0 +1,199 @@
+import { getSkierControlProfile, type SkierClass } from '../skier'
+import type { SkierStore } from '../ui/context'
+import { button, el, formatMoney } from '../ui/dom'
+import { STEP } from './config'
+import { clock, createHud } from './hud'
+import { createRace, stepRace } from './race'
+import { prizeFor, xpFor } from './rewards'
+import { createScene, type RaceScene } from './scene'
+import { createRaceId, settleRace } from './settle'
+import type { Input, Race } from './types'
+
+interface MountOptions {
+  store: SkierStore
+  skierId: string
+  skierClass: SkierClass
+  onExit: (home?: boolean) => void
+  onRaceAgain: () => void
+}
+
+const keys = new Set(['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW',
+  'ArrowDown', 'KeyS', 'Space', 'KeyP', 'Escape'])
+
+function results(root: HTMLElement, options: MountOptions, race: Race, raceId: string, unlocked: SkierClass) {
+  const { skierId, store, skierClass, onRaceAgain, onExit } = options
+  const heading = el('h3', { text: 'Race results', attrs: { tabindex: '-1' } })
+  const table = el('table', { class: 'race-results' })
+  const header = table.createTHead().insertRow()
+  for (const text of ['Place', 'Name', 'Time', 'Penalties', 'Gap']) header.append(el('th', { text }))
+  const body = table.createTBody()
+  const best = race.standings[0]!.totalTime
+  for (const { id, place, name, totalTime, penalty } of race.standings) {
+    const row = body.insertRow()
+    if (!id) row.className = 'race-player'
+    const gap = best === null || totalTime === null || place === 1 ? '—' : '+' + (totalTime - best).toFixed(2)
+    for (const value of [String(place), name, totalTime === null ? 'DNF' : clock(totalTime), penalty + ' s', gap])
+      row.insertCell().textContent = value
+  }
+  const payment = el('p', { attrs: { 'aria-live': 'polite' } })
+  const panel = el('div', { class: 'panel' }, heading, table, payment,
+    el('div', { class: 'actions' }, button('Race again', onRaceAgain, { class: 'btn-primary' }),
+      button('Choose class', () => onExit()), button('Home', () => onExit(true))))
+  root.replaceChildren(panel)
+  const { place, dnf } = race.standings.find(r => !r.id)!
+  let saved = false
+  function save() {
+    if (saved || !panel.isConnected) return
+    const outcome = settleRace(store, skierId, raceId, race.standings, skierClass)
+    if (!outcome.ok) {
+      payment.replaceChildren('Not paid. ' + outcome.message + ' ', button('Try saving again', save))
+      return
+    }
+    saved = true
+    const prize = dnf ? 0 : prizeFor(skierClass, place)
+    const xp = dnf ? 0 : xpFor(skierClass, place)
+    const promotion = outcome.skier.unlockedClass !== unlocked ? ' · Unlocked ' + outcome.skier.unlockedClass : ''
+    payment.textContent = (prize ? (outcome.applied ? 'Paid ' : 'Already paid ') : 'No prize paid · ') +
+      formatMoney(prize) + ' · +' + xp + ' XP · Levels gained ' + outcome.levelsGained + promotion +
+      ' · Balance ' + formatMoney(outcome.skier.money)
+  }
+  save()
+  heading.focus()
+}
+
+export function mountRace(container: HTMLElement, options: MountOptions,
+  factory: (host: HTMLElement, race: Race) => RaceScene = createScene): () => void {
+  const { skierId, store, skierClass, onExit } = options
+  const root = el('div', { class: 'race' })
+  container.replaceChildren(root)
+  const held = new Set<string>()
+  const clear = () => held.clear()
+  let scene: RaceScene | undefined
+  let observer: ResizeObserver | undefined
+  let frame = 0
+  let stopped = false
+  function stop() {
+    if (stopped) return
+    stopped = true
+    cancelAnimationFrame(frame)
+    window.removeEventListener('keydown', down)
+    window.removeEventListener('keyup', up)
+    window.removeEventListener('blur', clear)
+    window.removeEventListener('resize', resize)
+    document.removeEventListener('visibilitychange', visibility)
+    observer?.disconnect()
+    clear()
+    scene?.dispose()
+    scene = undefined
+  }
+  function unmount() {
+    stop()
+    root.remove()
+  }
+  function leave() {
+    unmount()
+    onExit()
+  }
+  function unavailable(message = 'The 3D race needs WebGL 2. Check browser graphics support and hardware acceleration.') {
+    stop()
+    root.replaceChildren(el('p', { class: 'error', text: message }), button('Back', leave))
+  }
+
+  const saved = store.get(skierId)
+  if (!saved.ok) {
+    unavailable(saved.message)
+    return unmount
+  }
+  const { unlockedClass } = saved.skier
+  const raceId = createRaceId()
+  let current = createRace({ skierClass, seed: Math.floor(Math.random() * 2 ** 32),
+    playerName: saved.skier.name, playerProfile: getSkierControlProfile(saved.skier) })
+  let previous = current
+  const hud = createHud(current)
+  const input: Input = { steer: 0, tuck: false, brake: false }
+  let paused = document.hidden
+  let last: number | undefined
+  let remainder = 0
+  function pause(value: boolean) {
+    clear()
+    paused = value
+    last = undefined
+    hud.update(current, paused)
+  }
+  function visibility() {
+    if (document.hidden) pause(true)
+  }
+  function down(event: KeyboardEvent) {
+    if (!root.isConnected || !keys.has(event.code) || event.metaKey || event.ctrlKey || event.altKey ||
+      document.activeElement?.closest('button,input,a,textarea,select,[contenteditable]')) return
+    event.preventDefault()
+    if (event.code === 'KeyP' || event.code === 'Escape') {
+      if (!event.repeat && !document.hidden) pause(!paused)
+    } else if (!paused) held.add(event.code)
+  }
+  function up(event: KeyboardEvent) {
+    held.delete(event.code)
+  }
+  function resize() {
+    if (stopped) return
+    try {
+      scene!.resize()
+      scene!.draw(previous, current, remainder / STEP, 0)
+    } catch {
+      unavailable()
+    }
+  }
+  function animate(now: number) {
+    if (stopped) return
+    if (!root.isConnected) return unmount()
+    if (!paused && !document.hidden) {
+      const dt = Math.min(.1, Math.max(0, (now - (last ?? now)) / 1000))
+      last = now
+      remainder += dt
+      input.steer = +(held.has('ArrowRight') || held.has('KeyD')) - +(held.has('ArrowLeft') || held.has('KeyA'))
+      input.tuck = held.has('ArrowUp') || held.has('KeyW')
+      input.brake = held.has('ArrowDown') || held.has('KeyS') || held.has('Space')
+      while (remainder >= STEP) {
+        previous = current
+        current = stepRace(previous, input)
+        remainder -= STEP
+        if (current.phase === 'finished') {
+          stop()
+          results(root, options, current, raceId, unlockedClass)
+          return
+        }
+      }
+      try {
+        scene!.draw(previous, current, remainder / STEP, dt)
+        hud.update(current, paused)
+      } catch {
+        return unavailable()
+      }
+    }
+    frame = requestAnimationFrame(animate)
+  }
+
+  root.append(hud.viewport, el('div', { class: 'race-controls' },
+    el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause' }),
+    button('Leave race', leave)))
+  try {
+    scene = factory(hud.viewport, current)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', clear)
+    window.addEventListener('resize', resize)
+    document.addEventListener('visibilitychange', visibility)
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(resize)
+      observer.observe(hud.viewport)
+    }
+    hud.viewport.focus()
+    root.scrollIntoView?.({ block: 'nearest' })
+    hud.update(current, paused)
+    frame = requestAnimationFrame(animate)
+    resize()
+  } catch {
+    unavailable()
+  }
+  return unmount
+}

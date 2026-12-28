@@ -14,7 +14,9 @@ it('pays more for higher places and classes within the gear economy', () => {
     }
   }
   const cost = EQUIPMENT.find(e => e.tier === 2)!.price
-  expect(Math.ceil(cost / prizeFor('beginner', 1))).toBe(4)
+  expect(prizeFor('beginner', 1)).toBe(200)
+  expect(Math.ceil(cost / prizeFor('beginner', 1))).toBe(2)
+  expect(prizeFor('master', 1)).toBe(2000)
 })
 
 it('admits unlocked classes and promotes only on a current-class podium', () => {

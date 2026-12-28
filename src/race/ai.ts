@@ -49,7 +49,7 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
     }
   }
   // Account for residual slide and the time it takes to flatten the skis.
-  const carve = Math.max(d.minCarve, state.speed * MOTION.carve)
+  const carve = Math.max(d.minCarve, Math.min(handling.maxCarve, state.speed * MOTION.carve))
   const drift = state.vx / handling.grip + carve * state.edge / handling.edgeResponse
   const steer = Math.max(-1, Math.min(1, (target - state.x - driver.skill * drift) / (carve * d.aimTime)))
   const tuck = !waiting && state.stamina > (state.tucking ? d.reserve : d.resume) && Math.abs(steer) < d.tuckSteer

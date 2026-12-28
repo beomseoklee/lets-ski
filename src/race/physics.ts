@@ -32,7 +32,7 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
 
   const icy = course.ice.some(p => Math.abs(state.s - p.s) <= p.length / 2 && Math.abs(state.x - p.x) <= p.width / 2)
   const grip = handling.grip * (icy ? 1 - m.iceLoss * (1 - handling.stability) : 1)
-  const target = next.speed * m.carve * next.edge * power * (tuck ? m.tuckTurning : 1)
+  const target = Math.min(handling.maxCarve, next.speed * m.carve) * next.edge * power * (tuck ? m.tuckTurning : 1)
   next.vx += (target - state.vx) * Math.min(1, grip * dt)
   next.x += next.vx * dt
   const offset = next.x - course.center(next.s)

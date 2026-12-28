@@ -1,0 +1,64 @@
+.race-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)) }
+.race-cards article { display: flex; flex-direction: column; gap: .65rem }
+.race-cards p { margin: 0 }
+.race-cards .ranks { margin-bottom: auto; gap: .35rem; font-size: .875rem }
+.race-cards .ranks li { padding-inline: .5rem }
+.race-cards article:has(:enabled) { border-top: .3rem solid var(--accent) }
+.race { font-size: max(14px, 1rem); font-variant-numeric: tabular-nums }
+.race-view {
+  position: relative;
+  width: min(100%, 133vh);
+  aspect-ratio: 16 / 9;
+  max-height: 75vh;
+  margin: auto;
+  overflow: hidden;
+  border-radius: 1rem;
+  color: var(--surface);
+  background: var(--ink);
+}
+.race-view canvas { display: block; width: 100%; height: 100% }
+.race-stats, .race-notice, .race-track { position: absolute; background: #102e49ed }
+.race-stats, .race-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  padding: .55rem .9rem;
+}
+.race-stats { inset: 0 0 auto }
+.race-stats strong { color: var(--accent); font-size: 1.2em }
+.race-stats progress { width: 5em; accent-color: var(--accent) }
+.race-notice {
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: .3em .8em;
+  border-radius: .6em;
+  font-size: clamp(1rem, 3vw, 2rem);
+  text-align: center;
+}
+.race-notice:empty { display: none }
+.race-track { bottom: 1rem; left: 5%; right: 5%; height: .5rem; border-radius: 1rem }
+.race-track i {
+  position: absolute;
+  top: 50%;
+  width: .8rem;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--snow);
+  border: 2px solid var(--ink);
+}
+.race-track i:first-child { background: var(--accent); width: 1.15rem; z-index: 1 }
+.race-results { width: 100%; border-collapse: collapse; margin-top: 1rem; text-align: left }
+.race-results :is(th,td) { padding: .4rem; border-bottom: 1px solid var(--line) }
+.race-player { background: var(--accent); color: var(--accent-ink); font-weight: bold }
+@media (max-width: 46rem) {
+  .race-view { aspect-ratio: 6 / 5 }
+  .race-stats, .race-controls, .race-results { font-size: 14px }
+  .race-stats { padding: .25rem .5rem; gap: .1rem .4rem }
+  .race-results { table-layout: fixed }
+  .race-results :is(th,td) { padding: .25rem .1rem }
+  .race .panel { padding: .6rem }
+}

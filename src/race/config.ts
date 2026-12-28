@@ -26,36 +26,37 @@ interface ClassConfig {
   xp: number[]
 }
 
+// GUESS prize amounts in dollars, from first through eighth.
 export const CLASSES: Record<SkierClass, ClassConfig> = {
   beginner: {
     length: 800, slope: 16, halfWidth: 19, bend: 4,
-    gateCount: 12, gateWidth: 10, gateOffset: 4, obstacleCount: 9, iceCount: 2,
-    ability: [3, 17], skill: .78, error: 3.25, hesitation: .55,
-    prizes: [120, 100, 85, 70, 55, 40, 30, 20], xp: [45, 38, 32, 27, 22, 18, 14, 10],
+    gateCount: 12, gateWidth: 8.5, gateOffset: 4, obstacleCount: 9, iceCount: 2,
+    ability: [1, 15], skill: .78, error: 3.25, hesitation: .55,
+    prizes: [200, 130, 90, 60, 40, 25, 15, 10], xp: [45, 38, 32, 27, 22, 18, 14, 10],
   },
   intermediate: {
     length: 1100, slope: 19, halfWidth: 17, bend: 5,
-    gateCount: 16, gateWidth: 9, gateOffset: 4.5, obstacleCount: 16, iceCount: 4,
-    ability: [20, 35], skill: .84, error: 3, hesitation: .4,
-    prizes: [210, 170, 145, 120, 95, 75, 55, 35], xp: [75, 63, 54, 45, 38, 30, 23, 16],
+    gateCount: 16, gateWidth: 8, gateOffset: 4.5, obstacleCount: 16, iceCount: 4,
+    ability: [14, 31], skill: .84, error: 3, hesitation: .4,
+    prizes: [400, 260, 180, 120, 80, 50, 30, 20], xp: [75, 63, 54, 45, 38, 30, 23, 16],
   },
   advanced: {
     length: 1400, slope: 22, halfWidth: 15, bend: 6,
-    gateCount: 20, gateWidth: 8, gateOffset: 5, obstacleCount: 24, iceCount: 6,
-    ability: [39, 54], skill: .9, error: 2.2, hesitation: .3,
-    prizes: [350, 290, 240, 200, 160, 125, 90, 60], xp: [115, 98, 84, 70, 58, 47, 36, 25],
+    gateCount: 20, gateWidth: 7.5, gateOffset: 5, obstacleCount: 24, iceCount: 6,
+    ability: [31, 51], skill: .9, error: 2.2, hesitation: .3,
+    prizes: [750, 490, 340, 225, 150, 95, 55, 35], xp: [115, 98, 84, 70, 58, 47, 36, 25],
   },
   expert: {
     length: 1750, slope: 25, halfWidth: 14, bend: 7,
     gateCount: 24, gateWidth: 7, gateOffset: 5.5, obstacleCount: 33, iceCount: 9,
-    ability: [58, 74], skill: .95, error: 1.5, hesitation: .2,
-    prizes: [550, 460, 380, 310, 250, 195, 140, 95], xp: [165, 140, 120, 100, 83, 67, 51, 36],
+    ability: [51, 72], skill: .95, error: 1.5, hesitation: .2,
+    prizes: [1250, 810, 560, 375, 250, 155, 95, 60], xp: [165, 140, 120, 100, 83, 67, 51, 36],
   },
   master: {
     length: 2200, slope: 28, halfWidth: 13, bend: 8,
-    gateCount: 29, gateWidth: 6, gateOffset: 6, obstacleCount: 44, iceCount: 12,
-    ability: [79, 96], skill: 1, error: .8, hesitation: .1,
-    prizes: [850, 710, 590, 480, 390, 300, 220, 150], xp: [230, 195, 166, 139, 115, 93, 71, 50],
+    gateCount: 29, gateWidth: 6.8, gateOffset: 6, obstacleCount: 44, iceCount: 12,
+    ability: [75, 95], skill: 1, error: .8, hesitation: .1,
+    prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
 }
 
@@ -70,9 +71,11 @@ export const TERRAIN = {
 
 // GUESS response rates in 1/s, accelerations in m/s², durations in seconds.
 export const MOTION = {
-  gravity: 9.81, edgeScale: 2, // multiplier on profile turn response
-  gripBase: 3, gripBonus: 6, // lateral damping plus stability bonus
-  turnLoss: .16, // fraction of speed lost per second at full edge before stability
+  gravity: 9.81, edgeScale: 1.05, // multiplier on profile turn response
+  edgeBonus: 5, // response bonus for holding a steady edge
+  carveBase: 9, carveBonus: 6, // lateral speed cap in m/s
+  gripBase: .2, gripBonus: 9, // lateral damping plus stability bonus
+  turnLoss: .09, // fraction of speed lost per second at full edge before stability
   tuckGain: .12, tuckBonus: .1, tuckTurning: .72, // speed bonus and steering multiplier
   brakeBase: 7, brakeBonus: 5, // deceleration plus stability bonus
   stumble: 1.2, immunity: 1, hitSpeed: .32, // fraction of speed retained on impact
