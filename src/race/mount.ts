@@ -8,6 +8,7 @@ import { createRace, stepRace } from './race'
 import { prizeFor, xpFor } from './rewards'
 import { createScene, type RaceScene } from './scene'
 import { createRaceId, settleRace } from './settle'
+import { createSound } from './sound'
 import type { Input, Race } from './types'
 
 interface MountOptions {
@@ -20,7 +21,7 @@ interface MountOptions {
 }
 
 const keys = new Set(['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW',
-  'ArrowDown', 'KeyS', 'Space', 'KeyP', 'Escape'])
+  'ArrowDown', 'KeyS', 'Space', 'KeyM', 'KeyP', 'Escape'])
 
 function results(root: HTMLElement, options: MountOptions, race: Race, raceId: string, unlocked: SkierClass) {
   const { skierId, store, skierClass, onRaceAgain, onExit } = options
@@ -73,6 +74,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   const { skierId, store, skierClass, onExit } = options
   const root = el('div', { class: 'race' })
   container.replaceChildren(root)
+  const sound = createSound()
   const held = new Set<string>()
   const clear = () => held.clear()
   let scene: RaceScene | undefined
@@ -88,6 +90,8 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     window.removeEventListener('blur', clear)
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', visibility)
+    root.removeEventListener('pointerdown', sound.gesture)
+    sound.dispose()
     observer?.disconnect()
     clear()
     scene?.dispose()
@@ -114,7 +118,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   }
   const { unlockedClass } = saved.skier
   const raceId = createRaceId()
-  let current = createRace({ skierClass, seed: Math.floor(Math.random() * 2 ** 32),
+  let current = createRace({ skierClass, seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
     playerName: saved.skier.name, playerProfile: getSkierControlProfile(saved.skier) })
   let previous = current
   const hud = createHud(current)
@@ -122,9 +126,19 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   let paused = document.hidden
   let last: number | undefined
   let remainder = 0
+  const mute = button('Mute', () => {
+    toggleSound()
+    hud.viewport.focus({ preventScroll: true })
+  }, { class: 'race-mute', ariaLabel: 'Mute race audio' })
+  mute.setAttribute('aria-pressed', String(sound.muted))
+  mute.setAttribute('aria-keyshortcuts', 'M')
+  function toggleSound() {
+    mute.setAttribute('aria-pressed', String(sound.toggle()))
+  }
   function pause(value: boolean) {
     clear()
     paused = value
+    sound.pause(value)
     last = undefined
     hud.update(current, paused)
   }
@@ -133,11 +147,17 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   }
   function down(event: KeyboardEvent) {
     if (!root.isConnected || !keys.has(event.code) || event.metaKey || event.ctrlKey || event.altKey ||
-      document.activeElement?.closest('button,input,a,textarea,select,[contenteditable]')) return
+      document.activeElement !== mute && document.activeElement?.closest('button,input,a,textarea,select,[contenteditable]')) return
+    if (document.activeElement === mute && event.code === 'Space') return
     event.preventDefault()
+    if (event.code === 'KeyM') {
+      if (!event.repeat) toggleSound()
+      return
+    }
     if (event.code === 'KeyP' || event.code === 'Escape') {
       if (!event.repeat && !document.hidden) pause(!paused)
     } else if (!paused) held.add(event.code)
+    if (!paused && !event.repeat) sound.gesture()
   }
   function up(event: KeyboardEvent) {
     held.delete(event.code)
@@ -165,6 +185,8 @@ export function mountRace(container: HTMLElement, options: MountOptions,
         previous = current
         current = stepRace(previous, input)
         remainder -= STEP
+        scene!.step?.(previous, current, input.brake)
+        sound.step(previous, current, input.brake)
         if (current.phase === 'finished') {
           stop()
           results(root, options, current, raceId, unlockedClass)
@@ -182,10 +204,15 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   }
 
   root.append(hud.viewport, el('div', { class: 'race-controls' },
-    el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause' }),
+    el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause · M mute' }),
+    mute,
     button('Leave race', leave)))
   try {
     scene = factory(hud.viewport, current, options.art.textures)
+    // The class picker starts this race from a click, after loading local art.
+    if (paused) sound.pause(true)
+    else if (navigator.userActivation?.hasBeenActive !== false) sound.gesture()
+    root.addEventListener('pointerdown', sound.gesture)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', clear)

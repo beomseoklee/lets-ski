@@ -1,10 +1,12 @@
 import * as T from 'three'
 import type { RaceTextures } from './art'
 import { OPPONENTS, START_SPACING, VIEW as v } from './config'
+import { createEffects } from './effects'
 import { landscape, skier } from './models'
 import type { Race } from './types'
 
 export interface RaceScene {
+  step?(previous: Race, current: Race, brake: boolean): void
   resize(): void
   draw(previous: Race, current: Race, alpha: number, dt: number): void
   dispose(): void
@@ -15,7 +17,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
   const scene = new T.Scene()
   function dispose() {
     scene.traverse(object => {
-      if (!(object instanceof T.Mesh)) return
+      if (!(object instanceof T.Mesh || object instanceof T.Points || object instanceof T.Line)) return
       if (object instanceof T.InstancedMesh) object.dispose()
       object.geometry.dispose()
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
@@ -31,6 +33,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
   try {
     host.prepend(renderer.domElement)
     const { markGate, horizon } = landscape(scene, race.course, textures)
+    const effects = createEffects(scene, race)
     const { course } = race
     const camera = new T.PerspectiveCamera(v.fov, 1, .1, v.far)
     scene.add(camera)
@@ -120,7 +123,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       pos.z = player.z + distance
       const ground = course.height(-pos.z, pos.x)
       const speed = Math.min(1, state.speed / v.fast)
-      camera.fov = damp(camera.fov, v.fov + v.boost * speed, v.pitchResponse, dt)
+      camera.fov = reducedMotion?.matches ? v.fov : damp(camera.fov, v.fov + v.boost * speed, v.pitchResponse, dt)
       camera.updateProjectionMatrix()
       const maxPitch = degToRad(camera.fov / 2 - v.horizonMargin)
       const maxLift = distance * Math.tan(maxPitch + degToRad(v.framing))
@@ -135,12 +138,13 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       camera.rotation.y = damp(camera.rotation.y, -Math.atan(bend), v.follow, dt)
       camera.rotation.z = reducedMotion?.matches ? 0 :
         damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.pitchResponse, dt)
-      horizon.position.copy(pos)
+      horizon.position.set(pos.x, textures?.backdrop ? 0 : pos.y, pos.z)
       horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
+      effects.draw(pos, state, !!reducedMotion?.matches)
       updateOverlap()
       renderer.render(scene, camera)
     }
-    return { resize, draw, dispose }
+    return { resize, draw, step: effects.step, dispose }
   } catch (error) {
     dispose()
     throw error
