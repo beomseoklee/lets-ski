@@ -159,3 +159,59 @@ it('returns to the previous screen with browser Back', async () => {
   expect(location.hash).toBe(home)
   expect(document.activeElement?.textContent).toBe('Home')
 })
+
+it('refreshes only the active identity while compete stays mounted', () => {
+  create('Ada')
+  const id = location.hash.split('/')[2]!
+  const other = store.create('Bea')
+  if (!other.ok) throw Error(other.message)
+  control('nav-compete').click()
+  const child = root.querySelector('main')!.firstElementChild!
+  const buttons = Array.from(root.querySelectorAll('nav button'))
+  const focused = document.activeElement!
+  const identity = root.querySelector('.identity')!
+  const price = identity.querySelector('.price')!
+  expect(identity.textContent).toContain('Level 1')
+  expect(price.textContent).toBe('$500')
+  const race = { raceId: 'run', xp: 100, prizeMoney: 200 }
+  vi.mocked(window.scrollTo).mockClear()
+  expect(store.recordRaceResult(id, race)).toMatchObject({ applied: true })
+  expect(identity.textContent).toContain('Level 2')
+  expect(price.textContent).toBe('$700')
+  const header = root.querySelector('header')!
+  const observer = new MutationObserver(() => {})
+  observer.observe(header, { subtree: true, childList: true, characterData: true })
+  expect(store.recordRaceResult(id, race)).toMatchObject({ applied: false })
+  expect(store.recordRaceResult(other.skier.id, race)).toMatchObject({ applied: true })
+  expect(observer.takeRecords()).toHaveLength(0)
+  observer.disconnect()
+  expect(root.querySelector('main')!.firstElementChild).toBe(child)
+  expect(child.isConnected).toBe(true)
+  expect(buttons.length).toBeGreaterThan(0)
+  buttons.forEach((button, i) => {
+    expect(root.querySelectorAll('nav button')[i]).toBe(button)
+    expect(button.isConnected).toBe(true)
+  })
+  expect(document.activeElement).toBe(focused)
+  expect(focused.isConnected).toBe(true)
+  expect(window.scrollTo).not.toHaveBeenCalled()
+})
+
+it('keeps one subscription across navigation and removes it on unmount', () => {
+  const subscribe = store.subscribe
+  const unsubscribe = vi.fn()
+  const spy = vi.spyOn(store, 'subscribe').mockImplementation(listener => {
+    const stop = subscribe(listener)
+    return () => { unsubscribe(); stop() }
+  })
+  reload()
+  create('Ada')
+  for (let i = 0; i < 5; i++) {
+    control('nav-compete').click()
+    control('nav-home').click()
+  }
+  expect(spy).toHaveBeenCalledTimes(1)
+  expect(unsubscribe).not.toHaveBeenCalled()
+  unmount()
+  expect(unsubscribe).toHaveBeenCalledTimes(1)
+})

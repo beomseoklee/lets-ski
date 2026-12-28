@@ -102,6 +102,10 @@ and preserves the original text of any remaining damaged entries.
 - `create(name)`, `get(id)` and `save(skier)` return the skier on success.
   Save replaces an existing valid skier and rejects missing race history.
   `delete(id)` removes a valid skier and returns success.
+- `subscribe(listener)` returns an unsubscribe function. The listener receives
+  the saved skier synchronously after `update`, `save` or `recordRaceResult`
+  writes a change. Notifications are same-tab only and local to this store
+  instance. Failed, refused and unchanged results produce no notification.
 - Prefer `update(id, s => train(s, 'speed-1'))` for edits. Like
   `recordRaceResult(id, result)`, it reads the latest data, applies a pure
   action and commits a successful change in one storage write. Each write

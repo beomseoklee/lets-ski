@@ -166,3 +166,38 @@ it('accepts counts above the current limit and clamps remaining sessions', () =>
   unwrap(store.save({ ...a, freeSessionsUsed: Number.MAX_SAFE_INTEGER }))
   expect(getFreeSessionsLeft(unwrap(store.get(a.id)))).toBe(0)
 })
+
+it('skips notifications for unchanged, refused and failed saves', () => {
+  const local = createSkierStore(localStorage)
+  const skier = unwrap(local.create('Ada'))
+  const listener = vi.fn()
+  local.subscribe(listener)
+  unwrap(local.save(skier))
+  expect(local.save({ ...skier, money: -1 }).ok).toBe(false)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('quota') })
+  expect(local.save({ ...skier, money: 1 })).toMatchObject({ code: 'save-failed' })
+  expect(listener).not.toHaveBeenCalled()
+})
+
+it('isolates listener errors and allows unsubscribe during notification', () => {
+  const local = createSkierStore(localStorage)
+  const skier = unwrap(local.create('Ada'))
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const error = Error('listener')
+  const stop = local.subscribe(() => {
+    stop()
+    stop()
+    throw error
+  })
+  const listener = vi.fn()
+  local.subscribe(listener)
+  const race = { raceId: 'run', xp: 100, prizeMoney: 200 }
+  const saved = unwrap(local.recordRaceResult(skier.id, race))
+  expect(report).toHaveBeenCalledWith(expect.any(String), error)
+  expect(listener).toHaveBeenCalledWith(saved)
+  unwrap(local.recordRaceResult(skier.id, race))
+  expect(listener).toHaveBeenCalledTimes(1)
+  unwrap(local.save({ ...saved, name: 'Bea' }))
+  expect(listener).toHaveBeenCalledTimes(2)
+  expect(report).toHaveBeenCalledTimes(1)
+})

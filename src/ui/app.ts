@@ -14,6 +14,10 @@ const links: [Screen, string][] = [
 
 export function mountApp(root: HTMLElement, store = skierStore) {
   const header = el('header')
+  const name = el('strong')
+  const level = document.createTextNode('')
+  const money = el('span', { class: 'price' })
+  const identity = el('div', { class: 'identity' }, name, level, money)
   const main = el('main')
   const status = el('div', { attrs: { role: 'status', 'aria-live': 'polite' } })
   root.replaceChildren(header, status, main)
@@ -45,6 +49,12 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     return true
   }
 
+  function renderIdentity(skier: Skier) {
+    name.textContent = skier.name
+    level.data = 'Level ' + getLevel(skier)
+    money.textContent = formatMoney(skier.money)
+  }
+
   function render(key?: string) {
     header.replaceChildren(el('h1', { text: "Let's Ski" }))
     if (active && screen !== 'select') {
@@ -55,8 +65,8 @@ export function mountApp(root: HTMLElement, store = skierStore) {
         if (target === screen) link.setAttribute('aria-current', 'page')
         nav.append(link)
       }
-      header.append(el('div', { class: 'identity' }, el('strong', { text: active.name }),
-        'Level ' + getLevel(active), el('span', { class: 'price', text: formatMoney(active.money) })), nav)
+      renderIdentity(active)
+      header.append(identity, nav)
       main.replaceChildren(screens[screen]({ skier: active, store, go, commit }))
     } else {
       main.replaceChildren(renderSelect(store, id => go('home', id), route, announce))
@@ -102,7 +112,15 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     window.scrollTo(0, 0)
   }
 
+  const unsubscribe = store.subscribe(skier => {
+    if (screen === 'select' || active?.id !== skier.id) return
+    active = skier
+    renderIdentity(skier)
+  })
   window.addEventListener('hashchange', route)
   route()
-  return () => window.removeEventListener('hashchange', route)
+  return () => {
+    unsubscribe()
+    window.removeEventListener('hashchange', route)
+  }
 }
