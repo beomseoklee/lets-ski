@@ -37,12 +37,11 @@ function load(loader: T.TextureLoader, path: string): Promise<T.Texture | null> 
 
 export async function loadRaceArt(skierClass: SkierClass) {
   const loader = new T.TextureLoader()
-  const [snow, ice, backdrop] = await Promise.all([
+  const [snow, backdrop] = await Promise.all([
     load(loader, 'race/snow.jpg'),
-    load(loader, 'race/ice.jpg'),
     load(loader, `race/backdrop-${skierClass}.jpg`),
   ])
-  const textures = { snow, ice, backdrop }
+  const textures = { snow, backdrop }
   const owned = new Set(Object.values(textures))
   return {
     textures,

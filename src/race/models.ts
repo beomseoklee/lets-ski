@@ -3,7 +3,9 @@ import type { SkierClass } from '../skier'
 import type { RaceTextures } from './art'
 import { EFFECTS, MOUNTAIN as m, NATURE, TERRAIN, VIEW } from './config'
 import { createNature, distantTree, treeHeight } from './nature'
+import { iciness } from './ice'
 import { createRng } from './rng'
+import { bump } from './terrain'
 import type { Course } from './types'
 
 const navy = 0x142846
@@ -41,13 +43,14 @@ function skyline(map: T.Texture, level: SkierClass) {
 }
 
 function grid(columns: number, rows: number, vertex: (i: number, j: number) => number[]) {
-  const points: number[] = [], uv: number[] = [], colors: number[] = [], indices: number[] = []
+  const points: number[] = [], uv: number[] = [], colors: number[] = [], ice: number[] = [], indices: number[] = []
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < columns; i++) {
       const data = vertex(i, j)
       points.push(data[0]!, data[1]!, data[2]!)
       uv.push(data[3]!, data[4]!)
       if (data.length > 5) colors.push(data[5]!, data[6]!, data[7]!)
+      if (data.length > 8) ice.push(data[8]!)
       const k = j * columns + i
       if (i && j) indices.push(k - columns - 1, k - columns, k - 1, k - 1, k - columns, k)
     }
@@ -56,6 +59,7 @@ function grid(columns: number, rows: number, vertex: (i: number, j: number) => n
   geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   if (colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  if (ice.length) geometry.setAttribute('ice', new T.Float32BufferAttribute(ice, 1))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   return geometry
@@ -63,19 +67,53 @@ function grid(columns: number, rows: number, vertex: (i: number, j: number) => n
 
 function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: number) {
   const edge = course.halfWidth
-  const sides = [edge + 3, edge + 8, edge + 14, edge + 22, 55, 85, m.width, 160, m.ridge, valley.flank]
+  const sides = [edge + 1, edge + 2, edge + 3, edge + 8, edge + 14, edge + 22, 55, 85, m.width, 160, m.ridge, valley.flank]
   const bands = [...sides.map(x => -x).reverse(), ...Array.from({ length: 4 * edge + 1 }, (_, i) => i / 2 - edge), ...sides]
   const material = new T.MeshLambertMaterial({ map, vertexColors: true })
   material.defines = { USE_UV: true, PISTE_EDGE: edge.toFixed(1), SNOW_TILE: m.snowTile.toFixed(1),
     RIBS: (m.snowTile / m.corduroy).toFixed(2) }
-  // Fade the fine comb marks before they alias. The wider groomer passes carry on into the distance.
+  // Ice is part of the snow surface, so it can't float or flicker. Fade the fine comb marks before they alias. The wider groomer passes carry on into the distance.
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.vertexShader = 'attribute float ice;\nvarying float vIce;\nvarying vec2 at;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIce = ice;\nat = position.xz;')
+    shader.fragmentShader = `
+      varying float vIce;
+      varying vec2 at;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float value(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f *= f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+    ` + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       float rib = vUv.x * RIBS;
       float detail = 1.0 - smoothstep(0.15, 0.5, fwidth(rib));
       float groomed = 1.0 - smoothstep(PISTE_EDGE - 1.0, PISTE_EDGE, abs(vUv.x) * SNOW_TILE);
       diffuseColor.rgb *= 1.0 - vec3(0.085, 0.065, 0.04) * groomed * detail * (1.0 + cos(rib * 6.283185));
+      // Slick blue ice with frosty veins, breaking up into the snow at its edge.
+      float slick = 0.0, frost = 0.0;
+      if (vIce > 0.0) {
+        float broad = value(at * vec2(0.55, 0.22)), small = value(at * vec2(2.3, 0.9)), close = 1.0 - smoothstep(0.1, 0.5, fwidth(at.y));
+        slick = smoothstep(0.3, 0.7, vIce + (small - 0.5) * 0.3 * (1.0 - vIce));
+        frost = smoothstep(0.42, 0.9, broad * 0.75 + small * 0.4) * 0.6;
+        frost += close * 0.5 * smoothstep(0.045, 0.0, abs(value(at * 0.9 + 17.0) - 0.5));
+        vec3 sheet = mix(vec3(0.06, 0.33, 0.66), vec3(0.42, 0.76, 0.95), min(1.0, frost));
+        diffuseColor.rgb = mix(diffuseColor.rgb, sheet, slick * 0.92);
+      }
+    `).replace('#include <opaque_fragment>', `
+      if (slick > 0.0) {
+        // Reflect the sky at a glance and the low sun ahead.
+        vec3 toEye = normalize(vViewPosition);
+        vec3 bent = normalize(normal + 0.05 * vec3(value(at * 3.0) - 0.5, 0.0, value(at * 3.0 + 9.0) - 0.5));
+        float glance = pow(1.0 - max(0.0, dot(bent, toEye)), 3.0);
+        outgoingLight = mix(outgoingLight, vec3(0.62, 0.86, 1.0), slick * glance * 0.28);
+        #if NUM_DIR_LIGHTS > 0
+          float gleam = max(0.0, dot(reflect(-toEye, bent), directionalLights[0].direction));
+          outgoingLight += slick * (0.35 * pow(gleam, 12.0) + 0.9 * pow(gleam, 90.0));
+        #endif
+      }
+      #include <opaque_fragment>
     `)
   }
   const trees = course.obstacles.filter(o => o.kind === 'tree')
@@ -94,6 +132,8 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
       const lip = course.height(s, flank ? course.center(s) + Math.sign(offset) * m.width : x)
       const y = T.MathUtils.lerp(lip, floor - 1, Math.max(flank, runout))
       const p = patches.find(p => Math.abs(x - p.x) < p.width / 2 && Math.abs(s - p.s) < p.length / 2)
+      // Tint the bumps themselves, so rough snow has no square outline.
+      const rough = p ? bump(p, s, x) : 0
       // Bake tapered blue shadows into the snow, including over bumps and banks.
       let shade = 0
       for (const tree of shadows) {
@@ -106,8 +146,8 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
       }
       const light = outside || offset % m.grooming === 0 ? .86 : 1
       return [x, y, -s, offset / m.snowTile, s / m.snowTile,
-        light * (1.06 - .49 * shade - (p ? .18 : 0)),
-        light * (1.08 - .34 * shade - (p ? .13 : 0)), light * (1.12 - .16 * shade)]
+        light * (1.06 - .49 * shade - .2 * rough),
+        light * (1.08 - .34 * shade - .14 * rough), light * (1.12 - .16 * shade), iciness(course.ice, s, x)]
     })
     const mesh = new T.Mesh(geometry, material)
     mesh.name = 'piste'
@@ -321,12 +361,6 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     const lip = patch(course, p.x, p.s - p.length / 2, p.width, m.lipStripe, new T.MeshBasicMaterial({ color: 0x1676bb }))
     lip.name = 'drop'
     slope.add(lip)
-  }
-  const ice = new T.MeshBasicMaterial({ color: 0x80daff, map: textures?.ice ?? null, polygonOffset: true, polygonOffsetFactor: -1 })
-  for (const p of course.ice) {
-    const mesh = patch(course, p.x, p.s, p.width, p.length, ice)
-    mesh.name = 'ice'
-    slope.add(mesh)
   }
   course.gates.forEach(({ x, s, width }, i) => {
     const color = i % 2 ? 0x0757ed : 0xed180e

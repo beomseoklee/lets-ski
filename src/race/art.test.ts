@@ -24,7 +24,7 @@ it('loads the class backdrop, and tiles under BASE_URL and releases each once', 
   const images = mockImages()
   const pending = loadRaceArt('expert')
   const paths = {
-    snow: 'race/snow.jpg', ice: 'race/ice.jpg', backdrop: 'race/backdrop-expert.jpg',
+    snow: 'race/snow.jpg', backdrop: 'race/backdrop-expert.jpg',
   } as const
   expect([...images.keys()].sort()).toEqual(Object.values(paths).map(path => '/ski/art/' + path).sort())
   for (const image of images.values()) image.succeed()
@@ -33,7 +33,7 @@ it('loads the class backdrop, and tiles under BASE_URL and releases each once', 
     const texture = images.get('/ski/art/' + paths[key])!.texture
     expect(art.textures[key]).toBe(texture)
     expect(texture.colorSpace).toBe(T.SRGBColorSpace)
-    const tile = key === 'snow' || key === 'ice'
+    const tile = key === 'snow'
     expect(texture.wrapS).toBe(tile || key === 'backdrop' ? T.MirroredRepeatWrapping : T.ClampToEdgeWrapping)
     expect(texture.wrapT).toBe(tile ? T.MirroredRepeatWrapping : T.ClampToEdgeWrapping)
     expect(texture.dispose).not.toHaveBeenCalled()
@@ -47,12 +47,12 @@ it('falls back only for the failed image', async () => {
   const images = mockImages()
   const pending = loadRaceArt('advanced')
   for (const [url, image] of images) {
-    if (url.endsWith('/ice.jpg')) image.fail()
+    if (url.endsWith('/snow.jpg')) image.fail()
     else image.succeed()
   }
   const { textures, dispose } = await pending
-  expect(textures.ice).toBeNull()
-  expect(Object.values(textures).filter(Boolean)).toHaveLength(2)
+  expect(textures.snow).toBeNull()
+  expect(Object.values(textures).filter(Boolean)).toHaveLength(1)
   dispose()
 })
 

@@ -1,6 +1,7 @@
 import type { SkierClass } from '../skier'
 import { CLASSES, MOTION, MOUNTAIN, OPPONENTS, START_SPACING, TERRAIN as t } from './config'
 import { addRelief, createTerrain } from './terrain'
+import { createIce } from './ice'
 import { createRng } from './rng'
 import type { Course, Feature, Gate, Obstacle } from './types'
 
@@ -44,6 +45,7 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
   })
   const line = (s: number, lane = 0) => racingLine({ gates, length, center }, s, lane)
   const features: Feature[] = []
+  const ice: Course['ice'] = []
   const obstacles: Obstacle[] = []
   const kinds = ['moguls', 'ruts', 'ice', 'drop', 'narrow'] as const
   const shift = Math.floor(random() * kinds.length)
@@ -83,6 +85,7 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     }
     const x = sign * Math.min(sign * center(s) + halfWidth - width / 2, edge + width * (.5 + random() / 5))
     features.push({ s, x, kind, width, length: 2 * extent, height })
+    if (kind === 'ice') ice.push(...createIce(createRng(seed ^ Math.imul(i + 1, 0x1f3d5b79)), { s, x, width, length: 2 * extent }, sign))
   }
   const surface = addRelief(terrain, features)
   const drops = features.filter(p => p.kind === 'drop')
@@ -202,6 +205,5 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
   }
   obstacles.sort((a, b) => a.s - b.s)
   features.sort((a, b) => a.s - b.s)
-  const ice = features.filter(p => p.kind === 'ice')
   return { skierClass, length, halfWidth, elevation: terrain.elevation, ...surface, gates, obstacles, features, ice }
 }

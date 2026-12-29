@@ -1,6 +1,7 @@
 import { CLASSES, CONTACT as c, MOTION as m, START_PUSH, STEP } from './config'
 import { fallChance, findImpact, impactRoll } from './contact'
 import { turnRate } from './handling'
+import { iciness } from './ice'
 import type { Course, Handling, Input, Obstacle, RacerState } from './types'
 
 const maxHeading = m.maxHeading * Math.PI / 180
@@ -41,8 +42,8 @@ function glide(r: RacerState, h: Handling, course: Course, power: number, brake:
   const { ds, dx, y } = course.surface(r.s, r.x)
   const offset = r.x - course.center(r.s)
   const depth = Math.abs(offset) - course.halfWidth
-  const icy = course.ice.some(p => Math.abs(r.s - p.s) <= p.length / 2 && Math.abs(r.x - p.x) <= p.width / 2)
-  const grip = h.grip * (icy ? m.iceGrip : 1)
+  const icy = iciness(course.ice, r.s, r.x)
+  const grip = h.grip * (1 - (1 - m.iceGrip) * icy)
   const gravity = m.gravity / (1 + ds * ds + dx * dx)
   const push = r.elapsed < START_PUSH.duration
     ? START_PUSH.acceleration * (1 - r.elapsed / START_PUSH.duration) ** 3
@@ -61,7 +62,7 @@ function glide(r: RacerState, h: Handling, course: Course, power: number, brake:
   r.vy = ds * r.vs + dx * r.vx
   // Balanced skiers redirect more of the slip into a carve.
   const after = Math.sqrt(r.vs ** 2 + r.vx ** 2 + r.vy ** 2)
-  const carve = icy ? 0 : m.carve * Math.abs(r.edge)
+  const carve = (1 - icy) * m.carve * Math.abs(r.edge)
   const v = before - (1 - carve) * (1 - h.stability) * (before - after)
   const downhill = -ds * Math.sqrt(m.gravity * gravity)
   const drag = resistance(v, h, power, downhill, r.tucking)

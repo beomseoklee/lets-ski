@@ -13,11 +13,22 @@ export interface Obstacle extends Point {
   hardness: number
   axis?: Point // log centre to end
 }
-export interface Feature extends IcePatch {
+export interface Feature extends Point {
+  width: number
+  length: number
   kind: 'moguls' | 'ruts' | 'ice' | 'drop' | 'narrow'
   height: number
 }
-export interface IcePatch extends Point { width: number, length: number }
+/** An irregular outline: an ellipse turned from the fall line, with waves around its edge. */
+export interface IcePatch extends Point {
+  width: number // bounding box, m
+  length: number
+  reach: number // mean radii along and across, m
+  span: number
+  cos: number
+  sin: number
+  waves: { size: number, phase: number }[]
+}
 export interface Course {
   skierClass: SkierClass
   length: number
@@ -29,7 +40,7 @@ export interface Course {
   gates: Gate[]
   obstacles: Obstacle[]
   features: Feature[]
-  ice: IcePatch[] // centred on (s, x)
+  ice: IcePatch[] // see iciness()
 }
 export interface Input { steer: number, tuck: boolean, brake: boolean }
 export interface RacerState extends Point {

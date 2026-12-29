@@ -2,6 +2,7 @@ import { EFFECTS, OPPONENTS, VIEW } from './config'
 import { countdownBeat } from './race'
 import { edgeLoad } from './effects'
 import { createRng } from './rng'
+import { iciness } from './ice'
 import type { Race } from './types'
 
 const audio = EFFECTS.audio
@@ -81,14 +82,7 @@ function graph(ctx: AudioContext) {
     const speed = Math.min(1, b.speed / VIEW.fast)
     const rush = speed * (b.airborne ? 1.35 : b.tucking ? 1.17 : 1)
     wind(audio.wind * rush, audio.breeze + audio.rush * rush)
-    let ice = false
-    for (let i = 0; i < current.course.ice.length; i++) {
-      const patch = current.course.ice[i]!
-      if (Math.abs(patch.s - b.s) <= patch.length / 2 && Math.abs(patch.x - b.x) <= patch.width / 2) {
-        ice = true
-        break
-      }
-    }
+    const ice = iciness(current.course.ice, b.s, b.x) > .5
     const load = edgeLoad(b, brake)
     scrape(audio.scrape * load, b.fall ? audio.slide : (ice ? audio.ice : audio.edge) * (.65 + .7 * load))
     for (let i = 0; i < rivals.length; i++) {

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { addRelief } from './terrain'
-import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_PENALTY, START_PUSH, STEP, stepRacer, TIME_LIMIT } from './index'
+import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, createIce, createRng, generateCourse, getHandling, initialState, MOTION as m, MISS_PENALTY, START_PUSH, STEP, stepRacer, TIME_LIMIT } from './index'
 
 function plane(pitch: number, level: typeof SKIER_CLASSES[number] = 'beginner') {
   const ds = -Math.tan(pitch * Math.PI / 180)
@@ -127,7 +127,7 @@ it.each(SKIER_CLASSES)('builds tuck speed smoothly and carves without braking on
 
 it('slides farther on ice and returns from deep snow', () => {
   const slide = { ...moving, vx: 5, speed: Math.hypot(moving.speed, 5) }
-  const ice = [{ s: 0, x: 0, length: 20, width: 10 }]
+  const ice = createIce(createRng(1), { s: 0, x: 0, length: 20, width: 10 }, 1)
   expect(stepRacer(slide, idle, h, { ...course, ice }).vx).toBeGreaterThan(stepRacer(slide, idle, h, course).vx)
   let a = { ...moving, x: course.halfWidth + 10 }
   for (let i = 0; i < 60; i++) a = stepRacer(a, idle, h, course)

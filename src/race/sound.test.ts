@@ -173,7 +173,7 @@ it('connects M and the accessible toggle, remembers mute between races and suspe
   document.body.append(host)
   const start = () => mountRace(host, {
     store, skierId: saved.skier.id, skierClass: 'expert', onExit: vi.fn(), onRaceAgain: vi.fn(),
-    art: { textures: { snow: null, ice: null, backdrop: null }, dispose: vi.fn() },
+    art: { textures: { snow: null, backdrop: null }, dispose: vi.fn() },
   }, () => ({ draw: vi.fn(), dispose: vi.fn(), resize: vi.fn() }))
   const mute = () => host.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="M"]')!
   const exit = start()

@@ -128,6 +128,9 @@ function dropFace(a: number, span: number) {
   return { value: a < r ? rounded : 1 - rounded, slope: rate * d / r }
 }
 
+/** Height of a feature's bump as a share of its peak. */
+export const bump = (p: Feature, s: number, x: number) => Math.abs(relief(p, s, x).y / p.height)
+
 // Compact, C1 hills. Reduce to the cell containing the skis, even in a field.
 function relief(p: Feature, s: number, x: number) {
   let a = s - p.s, b = x - p.x

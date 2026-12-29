@@ -3,6 +3,7 @@ import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { CLASSES, FIGURE, MOUNTAIN, TERRAIN, VIEW } from './config'
 import { generateCourse, racingLine } from './course'
+import { iciness } from './ice'
 import { landscape } from './models'
 import { skier } from './skier-model'
 import { createRace, stepRace } from './race'
@@ -25,7 +26,7 @@ vi.mock('three', async importOriginal => ({
 
 function fullArt() {
   return {
-    snow: new T.Texture(), ice: new T.Texture(), backdrop: new T.Texture(),
+    snow: new T.Texture(), backdrop: new T.Texture(),
   }
 }
 
@@ -123,16 +124,17 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
   const chunks = slope.children.filter(child => child.name === 'piste')
   expect(chunks.length).toBeGreaterThan(course.length / MOUNTAIN.chunk)
   expect(slope.rotation.x).toBe(0)
-  const ice = slope.children.filter((child): child is T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> => child instanceof T.Mesh && child.name === 'ice')
-  expect(ice.length).toBe(course.ice.length)
-  for (const patch of ice) {
-    expect(patch.material.map).toBe(textures?.ice ?? null)
-    const positions = patch.geometry.getAttribute('position')
-    for (let i = 0; i < positions.count; i += 7) {
-      const y = course.height(-positions.getZ(i), positions.getX(i))
-      expect(positions.getY(i) - y).toBeCloseTo(.025, 3)
+  // Ice lies in the snow surface itself, exactly where the skis lose grip.
+  let slick = 0
+  for (const chunk of chunks as T.Mesh[]) {
+    const { position, ice } = chunk.geometry.attributes
+    for (let i = 0; i < position!.count; i += 7) {
+      const x = position!.getX(i), s = -position!.getZ(i)
+      expect(ice!.getX(i)).toBeCloseTo(iciness(course.ice, s, x), 4)
+      if (ice!.getX(i) > .5) slick++
     }
   }
+  expect(slick).toBeGreaterThan(20)
   const drops = course.features.filter(p => p.kind === 'drop')
   const lips = slope.getObjectsByProperty('name', 'drop') as T.Mesh[]
   expect(lips).toHaveLength(drops.length)

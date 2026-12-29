@@ -237,6 +237,12 @@ export const BLUR = {
   flag: 1.4, arrow: 5, // metres either side of each post and above the snow
 }
 
+// GUESS ice outlines, in shares of the mean radius unless noted.
+export const ICE = {
+  solid: .76, edge: 1.08, // fully slippery inside, plain snow outside
+  wobble: .3, turn: .6, lonely: .3, // edge waves, radians, chance of no small patches
+}
+
 // GUESS natural shapes. Heights and lengths in radii of the solid part, distances in metres.
 export const NATURE = {
   rock: 1.7, stump: TERRAIN.stumpHeight / TERRAIN.stumpRadius,
