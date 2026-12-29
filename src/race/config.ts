@@ -238,7 +238,7 @@ export const BLUR = {
 // GUESS turn speed in rad/s, keyboard step and initial angles in radians.
 // Framing in metres (target height, vertical span, camera lift).
 export const SHOWCASE = {
-  speed: .36, step: Math.PI / 6,
+  speed: .36, step: Math.PI / 6, spacing: 2.3, // rad/s, radians, metres between stands
   full:   { height: .78, span: 2.33, pitch: 1.12, angle: .55 },
   helmet: { height: 1.56, span: .59, pitch: .84, angle: 1.02 },
   suit:   { height: .96, span: 1.64, pitch: .44, angle: .32 },

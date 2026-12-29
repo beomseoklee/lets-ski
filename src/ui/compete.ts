@@ -3,7 +3,8 @@ import { CLASSES } from '../race/config'
 import { canEnter } from '../race/rewards'
 import '../race/race.css'
 import type { ScreenContext } from './context'
-import { artImage, button, el, formatMoney } from './dom'
+import { button, el, formatMoney } from './dom'
+import { skierView } from './skier-view'
 
 const descriptions: Record<SkierClass, string> = {
   beginner: 'Wide turns and plenty of room to recover.',
@@ -18,7 +19,7 @@ export function renderCompete(ctx: ScreenContext): HTMLElement {
   const content = el('div', {}, cards)
   const heading = el('h2', { text: 'Compete', attrs: { tabindex: '-1' } })
   const titleRow = el('div', { class: 'race-heading' }, heading,
-    artImage('skiers/player.png', 'You', 'race-portrait'))
+    skierView(ctx).element)
   const exit = () => ctx.go('compete')
   let unmount: (() => void) | undefined
 
@@ -51,9 +52,7 @@ export function renderCompete(ctx: ScreenContext): HTMLElement {
     const awards = ['1st', '2nd', '3rd'].map((place, j) =>
       el('li', {}, place + ' ', el('strong', { text: formatMoney(prizes[j]!) })))
     cards.append(el('article', { class: 'panel' },
-      el('div', { class: 'race-card-title' },
-        el('div', {}, el('h3', { text: title }), el('strong', { text: length + ' m · ' + slope + '°' })),
-        artImage(`skiers/rival-${level}.png`, 'Rival', 'race-portrait')),
+      el('div', {}, el('h3', { text: title }), el('strong', { text: length + ' m · ' + slope + '°' })),
       el('p', { text: descriptions[level] }), el('ul', { class: 'ranks' }, ...awards),
       el('p', { class: 'muted', text: locked ? 'Finish in the top 3 in ' + SKIER_CLASSES[i - 1] + ' to unlock.' : 'Ready to race' }),
       button(locked ? 'Locked' : 'Race ' + title, () => start(level), { disabled: locked, class: locked ? '' : 'btn-primary' })))

@@ -1,15 +1,14 @@
 import * as T from 'three'
 import { FIGURE as f } from './config'
-import { navy, snow, steel, type GearLook } from './gear-look'
+import { navy, racerColor, snow, steel, type GearLook } from './gear-look'
 
 const jacket = -1, trousers = -2, deck = -3, boot = -4, shell = -5, strap = -6, basket = -7
-const rivals = [0x0958d4, 0x388646, 0xf2b90c, 0x7135be, 0x07889c, 0x80542e, 0xce318e]
 
 // Negative red selects a palette entry, so all seven bibs can share the same geometry.
 export function suitMaterial(id: number, look: GearLook) {
-  const suit = rivals[id - 1]!
+  const suit = racerColor(id, look)
   const palette = (id ? [suit, suit, navy, navy, suit, navy, suit] :
-    [look.suit.body, look.suit.legs, look.skis.deck, look.boots.shell,
+    [suit, look.suit.legs, look.skis.deck, look.boots.shell,
       look.helmet.shell, look.helmet.strap, look.poles.basket]).map(hex => new T.Color(hex))
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .64, fog: false })
   material.onBeforeCompile = shader => {

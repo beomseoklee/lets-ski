@@ -1,9 +1,9 @@
 import { getSkierControlProfile, type Skier, type SkierClass } from '../skier'
 import { skierView } from '../ui/skier-view'
 import type { SkierStore } from '../ui/context'
-import { artImage, button, el, formatMoney } from '../ui/dom'
+import { button, el, formatMoney } from '../ui/dom'
 import type { RaceArt } from './art'
-import { gearLook } from './gear-look'
+import { gearLook, racerColor } from './gear-look'
 import { STEP } from './config'
 import { clock, createHud } from './hud'
 import { createRace, stepRace } from './race'
@@ -25,6 +25,9 @@ interface MountOptions {
 const keys = new Set(['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW',
   'ArrowDown', 'KeyS', 'Space', 'KeyM', 'KeyP', 'Escape'])
 
+const placed = ({ place, dnf }: Race['standings'][number]) =>
+  dnf ? 'DNF' : ['1st', '2nd', '3rd'][place - 1] ?? place + 'th'
+
 function results(root: HTMLElement, options: MountOptions, race: Race, raceId: string, skier: Skier) {
   const { skierId, store, skierClass, onRaceAgain, onExit } = options
   const heading = el('h3', { text: 'Race results', attrs: { tabindex: '-1' } })
@@ -33,6 +36,7 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
   for (const text of ['Place', 'Name', 'Time', 'Gap', 'Missed gates', 'Falls']) header.append(el('th', { text }))
   const body = table.createTBody()
   const best = race.standings[0]!.finishTime
+  const look = gearLook(skier.equipped)
   for (const { id, place, name, finishTime, missed } of race.standings) {
     const row = body.insertRow()
     if (!id) row.className = 'race-player'
@@ -40,11 +44,16 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
     for (const value of [String(place), name, finishTime === null ? 'DNF' : clock(finishTime), gap, String(missed),
       String(race.racers[id]!.state.falls)])
       row.insertCell().textContent = value
+    const swatch = el('i', { class: 'race-color', attrs: { 'aria-hidden': 'true' } })
+    swatch.style.backgroundColor = '#' + racerColor(id, look).toString(16).padStart(6, '0')
+    row.cells[1]!.prepend(swatch)
   }
   const payment = el('p', { attrs: { 'aria-live': 'polite' } })
-  const portraits = el('div', { class: 'race-portraits' },
-    skierView({ skier, store }).element,
-    artImage(`skiers/rival-${skierClass}.png`, 'Rival', 'race-portrait'))
+  // The player and the best rival, better place first.
+  const rival = race.standings.find(r => r.id)!
+  const pair = race.standings.filter(r => !r.id || r === rival)
+  const portraits = el('div', { class: 'race-podium' }, skierView({ skier, store }, undefined, pair).element,
+    ...pair.map(r => el('p', {}, el('strong', { text: r.name }), (r.id ? '' : 'You · ') + placed(r))))
   const panel = el('div', { class: 'panel' }, heading,
     el('div', { class: 'race-finish' }, portraits, table), payment,
     el('div', { class: 'actions' }, button('Race again', onRaceAgain, { class: 'btn-primary' }),

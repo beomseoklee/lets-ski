@@ -129,3 +129,17 @@ it('defers loading off screen and stops the loop off screen or while hidden', as
   element.remove()
   expect(disconnect).toHaveBeenCalledOnce()
 })
+
+it('shows a lineup without spinning and hides it when 3D fails', async () => {
+  const { ctx } = setup()
+  const view = skierView(ctx, undefined, [{ id: 4, name: 'Kim' }, { id: 0, name: 'Sue' }])
+  document.body.replaceChildren(view.element)
+  await vi.dynamicImportSettled()
+  expect(factory).toHaveBeenLastCalledWith(expect.anything(), [4, 0])
+  expect(view.element.getAttribute('aria-label')).toBe('Kim, Sue')
+  expect(view.element.querySelector('img')).toBeNull()
+  expect(frames.size).toBe(0)
+  expect(view.element.hidden).toBe(false)
+  view.element.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost'))
+  expect(view.element.hidden).toBe(true)
+})

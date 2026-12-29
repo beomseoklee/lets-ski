@@ -108,20 +108,34 @@
   @keyframes race-flash { to { opacity: 0 } }
 }
 
-.race-card-title, .race-finish, .race-portraits {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-}
-.race-portrait { width: 3.5rem; height: 5.25rem; object-fit: contain }
+.race-finish { display: flex; align-items: center; gap: 1.25rem }
 .race-heading { display: flex; align-items: center; gap: .75rem }
-.race-cards article:has(:disabled) .race-portrait { opacity: .45 }
-.race-portraits .race-portrait { width: clamp(4rem, 10vw, 8rem); height: auto; aspect-ratio: 2 / 3 }
+.race-heading skier-view { width: 5.25rem }
+.race-podium {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .5rem;
+  flex: 0 1 24rem;
+  text-align: center;
+}
+.race-podium skier-view { grid-column: 1 / -1; aspect-ratio: 2 }
+.race-podium p { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.race-podium strong { display: block }
+.race-color {
+  display: inline-block;
+  width: .85em;
+  height: .85em;
+  margin-right: .45em;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  outline: 1px solid var(--ink);
+  vertical-align: -.1em;
+}
 .race-finish .race-results { margin-top: .5rem }
 .race-finish :is(th,td) { padding-block: .25rem }
 @media (max-width: 46rem) {
-  .race-finish { flex-direction: column; gap: 0 }
+  .race-finish { flex-direction: column; align-items: stretch; gap: .5rem }
+  .race-podium { flex-basis: auto }
 }
 .race-controls span { flex: 1 1 24rem }
 .race-mute[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink) }

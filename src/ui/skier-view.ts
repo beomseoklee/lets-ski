@@ -12,10 +12,15 @@ class SkierView extends HTMLElement {
 }
 customElements.define('skier-view', SkierView)
 
-export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store'>, focus?: EquipmentSlot) {
+/**
+ * With a lineup, shows those racers side by side from the front, without spinning.
+ * It hides if 3D fails, so name the racers beside it.
+ */
+export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store'>, focus?: EquipmentSlot,
+  lineup?: { id: number, name: string }[]) {
   const element = new SkierView()
   element.setAttribute('role', 'img')
-  element.append(artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }))
+  if (!lineup) element.append(artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }))
   let ids = skier.equipped
   let refresh: (() => void) | undefined
 
@@ -23,7 +28,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
     focus = slot
     ids = item ? { ...skier.equipped, [item.slot]: item.id } : skier.equipped
     const names = EQUIPMENT.filter(entry => ids[entry.slot] === entry.id).map(entry => entry.name)
-    element.setAttribute('aria-label', [skier.name, ...names].join(', '))
+    element.setAttribute('aria-label', (lineup ? lineup.map(racer => racer.name) : [skier.name, ...names]).join(', '))
     refresh?.()
   }
   preview(undefined, focus)
@@ -46,6 +51,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
     function release() {
       cancelAnimationFrame(frame)
       canvas.remove()
+      element.hidden = !!lineup
       element.classList.remove('ready')
       element.removeAttribute('tabindex')
       element.removeAttribute('title')
@@ -58,7 +64,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       try {
         renderer.draw(turn)
         element.classList.add('ready')
-        if (!reduced?.matches && !frame) frame = requestAnimationFrame(animate)
+        if (!lineup && !reduced?.matches && !frame) frame = requestAnimationFrame(animate)
       } catch { release() }
     }
     function animate(now: number) {
@@ -79,11 +85,12 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       last = undefined
       if (!visible || document.hidden || signal.aborted) return
       if (renderer) return draw()
-      if (loading || !window.WebGL2RenderingContext) return
+      if (loading) return
+      if (!window.WebGL2RenderingContext) return release()
       loading = true
       import('./skier-renderer').then(({ createSkierRenderer }) => {
         if (signal.aborted || !element.isConnected) return
-        renderer = createSkierRenderer(canvas)
+        renderer = createSkierRenderer(canvas, lineup?.map(racer => racer.id))
         element.append(canvas)
         element.tabIndex = 0
         element.title = 'Drag or use the left and right arrow keys to turn'

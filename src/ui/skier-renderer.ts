@@ -4,7 +4,8 @@ import { gearLook } from '../race/gear-look'
 import { skier } from '../race/skier-model'
 import { SHOWCASE } from '../race/config'
 
-export function createSkierRenderer(canvas: HTMLCanvasElement) {
+/** Draws racers side by side, left to right. Racer 0 wears the player's gear. */
+export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0]) {
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, .1, 12)
   const light = new T.DirectionalLight(0xfff6ea, 2.15)
@@ -12,43 +13,57 @@ export function createSkierRenderer(canvas: HTMLCanvasElement) {
   const disc = new T.Mesh(new T.CylinderGeometry(1.1, 1.07, .08, 64),
     new T.MeshStandardMaterial({ color: 0xe1f3ff }))
   disc.position.y = -.043
-  scene.add(disc, light, new T.HemisphereLight(0xffffff, 0xabcaff, 1.9))
+  const reach = (racers.length - 1) * SHOWCASE.spacing / 2
+  // The camera looks along +z, so +x is on the left.
+  const stands = racers.map((_, i) => {
+    const stand = new T.Group()
+    stand.position.x = reach - i * SHOWCASE.spacing
+    stand.add(disc.clone())
+    return stand
+  })
+  scene.add(...stands, light, new T.HemisphereLight(0xffffff, 0xabcaff, 1.9))
   const cache = new Map<string, T.BufferGeometry>()
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
-  let model: ReturnType<typeof skier> | undefined
+  let models: ReturnType<typeof skier>[] = []
   let focus: EquipmentSlot | undefined
   let angle = 0
 
-  function removeModel() {
-    if (!model) return
-    scene.remove(model.root, model.shadow)
-    model.body.material.dispose()
-    model.shadow.material.dispose()
-    model.marker?.material.dispose()
-    model.marker?.geometry.dispose()
+  function removeModels() {
+    for (const model of models) {
+      model.root.removeFromParent()
+      model.shadow.removeFromParent()
+      model.body.material.dispose()
+      model.shadow.material.dispose()
+      model.marker?.material.dispose()
+      model.marker?.geometry.dispose()
+    }
+    models = []
   }
   function wear(ids: Skier['equipped'], slot?: EquipmentSlot) {
-    removeModel()
-    model = skier(0, gearLook(ids), cache)
-    model.marker!.visible = false
-    model.shadow.rotation.x = -Math.PI / 2
-    model.shadow.scale.set(.46, .95, 1)
-    scene.add(model.root, model.shadow)
+    removeModels()
+    models = racers.map((id, i) => {
+      const model = skier(id, gearLook(ids), cache)
+      if (model.marker) model.marker.visible = false
+      model.shadow.rotation.x = -Math.PI / 2
+      model.shadow.scale.set(.46, .95, 1)
+      stands[i]!.add(model.root, model.shadow)
+      return model
+    })
     focus = slot
     angle = SHOWCASE[slot ?? 'full'].angle
   }
   function draw(turn: number) {
     const { height, span, pitch } = SHOWCASE[focus ?? 'full']
     const w = canvas.clientWidth, h = canvas.clientHeight
-    if (!model || !w || !h) return
+    if (!models.length || !w || !h) return
     const ratio = Math.min(window.devicePixelRatio || 1, 2)
     if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio))
       renderer.setSize(Math.floor(w * ratio), Math.floor(h * ratio), false)
     angle += turn
-    model.root.rotation.y = angle
+    for (const model of models) model.root.rotation.y = angle
     camera.position.set(0, height + pitch, -4)
     camera.lookAt(0, height, 0)
-    camera.top = Math.max(span / 2, (focus && focus !== 'skis' ? span * .36 : 1.1) * h / w)
+    camera.top = Math.max(span / 2, (focus && focus !== 'skis' ? span * .36 : 1.1 + reach) * h / w)
     camera.bottom = -camera.top
     camera.right = camera.top * w / h
     camera.left = -camera.right
@@ -56,7 +71,7 @@ export function createSkierRenderer(canvas: HTMLCanvasElement) {
     renderer.render(scene, camera)
   }
   function dispose() {
-    removeModel()
+    removeModels()
     for (const part of cache.values()) part.dispose()
     disc.geometry.dispose()
     disc.material.dispose()

@@ -45,3 +45,24 @@ it('reuses geometry across changes, caps resolution and releases all displayed v
   expect(lose).toHaveBeenCalledOnce()
   vi.unstubAllGlobals()
 })
+
+it('stands the player and a rival side by side, both facing the camera at the same size', () => {
+  const canvas = document.createElement('canvas')
+  Object.defineProperties(canvas, { clientWidth: { value: 400 }, clientHeight: { value: 200 } })
+  const view = createSkierRenderer(canvas, [3, 0])
+  view.wear({ helmet: 'helmet-1', skis: 'skis-1', boots: 'boots-1', poles: 'poles-1', suit: 'suit-1' })
+  view.draw(0)
+  const [scene, camera] = render.mock.lastCall!
+  scene.updateMatrixWorld(true)
+  camera.updateMatrixWorld(true)
+  const helmets: T.Object3D[] = []
+  scene.traverse(o => { if (o.name === 'helmet') helmets.push(o) })
+  const [rival, player] = helmets.map(o => o.getWorldPosition(new T.Vector3()).project(camera))
+  expect(rival!.x).toBeLessThan(-.3)
+  expect(player!.x).toBeGreaterThan(.3)
+  expect(rival!.y).toBeCloseTo(player!.y)
+  for (const { x, y } of [rival!, player!]) expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(1)
+  // Skiers face -z, towards the camera.
+  for (const o of helmets) expect(new T.Vector3(0, 0, -1).applyQuaternion(o.getWorldQuaternion(new T.Quaternion())).z).toBeLessThan(-.7)
+  view.dispose()
+})

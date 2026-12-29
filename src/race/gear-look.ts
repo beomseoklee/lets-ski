@@ -49,3 +49,7 @@ export function gearLook(ids: Partial<Skier['equipped']> = {}) {
   }
 }
 export type GearLook = ReturnType<typeof gearLook>
+
+const rivals = [0x0958d4, 0x388646, 0xf2b90c, 0x7135be, 0x07889c, 0x80542e, 0xce318e]
+/** Main suit colour of a racer. Racer 0 is the player. */
+export const racerColor = (id: number, look: GearLook) => id ? rivals[id - 1]! : look.suit.body

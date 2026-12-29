@@ -80,23 +80,21 @@ it('disables locked cards and ignores a late import after navigation', async () 
   expect(frames.size).toBe(0)
 })
 
-it('shows portraits on all cards and keeps the player fallback outside the heading', async () => {
+it('shows only the player, with a fallback outside the heading', async () => {
   const { host, options, skier } = setup()
   const screen = renderCompete({ store: options.store, skier, go: vi.fn(), commit: vi.fn() })
   host.append(screen)
   const heading = screen.querySelector('h2')!
-  const player = heading.nextElementSibling!
+  const view = heading.nextElementSibling!
+  const player = view.querySelector('img')!
   expect(player.getAttribute('src')).toBe(import.meta.env.BASE_URL + 'art/skiers/player.png')
-  const cards = screen.querySelectorAll('article')
-  SKIER_CLASSES.forEach((level, i) => {
-    expect(cards[i]!.querySelector('img')?.getAttribute('src'))
-      .toBe(import.meta.env.BASE_URL + 'art/skiers/rival-' + level + '.png')
-  })
+  expect(screen.querySelectorAll('article')).toHaveLength(SKIER_CLASSES.length)
+  expect(screen.querySelectorAll('img')).toHaveLength(1)
   player.dispatchEvent(new Event('error'))
-  expect(heading.nextElementSibling?.textContent).toBe('You')
+  expect(view.textContent).toBe('Ada')
   expect(heading.textContent).toBe('Compete')
   screen.querySelector('button')!.click()
-  expect(screen.querySelector('.race-portrait')).toBeNull()
+  expect(screen.querySelector('skier-view')).toBeNull()
   screen.remove()
   await vi.dynamicImportSettled()
 })
@@ -110,7 +108,7 @@ it('disposes pending art without mounting after leaving the picker', async () =>
   const screen = renderCompete({ store: options.store, skier, go: () => screen.remove(), commit: vi.fn() })
   host.append(screen)
   screen.querySelector('button')!.click()
-  expect(screen.querySelector('.race-portrait')).toBeNull()
+  expect(screen.querySelector('skier-view')).toBeNull()
   await vi.dynamicImportSettled()
   expect(load).toHaveBeenCalledExactlyOnceWith('beginner')
   screen.querySelector('button')!.click()
@@ -126,8 +124,17 @@ it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, incl
   const focus = vi.spyOn(HTMLElement.prototype, 'focus')
   tick(10)
   expect(options.art.dispose).toHaveBeenCalledOnce()
-  expect([...host.querySelectorAll('img')].map(img => img.getAttribute('src')))
-    .toEqual(['player', 'rival-beginner'].map(name => import.meta.env.BASE_URL + 'art/skiers/' + name + '.png'))
+  expect(host.querySelector('img')).toBeNull()
+  // Without WebGL the names stand alone. They match the table: the player and the best rival, better place first.
+  expect(host.querySelector<HTMLElement>('skier-view')?.hidden).toBe(true)
+  const rows = [...host.querySelectorAll('tbody tr')]
+  const best = rows.find(row => !row.classList.contains('race-player'))!.children[1]!.textContent
+  const captions = [...host.querySelectorAll('.race-podium p')].map(p => p.textContent)
+  if (result === 'winner') expect(captions).toEqual(['AdaYou · 1st', best + '2nd'])
+  else if (result === 'last') expect(captions).toEqual([best + '1st', 'AdaYou · 8th'])
+  else expect(captions).toContain('AdaYou · DNF')
+  const colors = rows.map(row => row.querySelector<HTMLElement>('.race-color')!.style.backgroundColor)
+  expect(new Set(colors).size).toBe(rows.length)
   expect(record).toHaveBeenCalledTimes(1)
   const prizeMoney = result === 'winner' ? 200 : result === 'last' ? 10 : 0
   expect(record.mock.calls[0]![1]).toMatchObject({ prizeMoney, xp: result === 'winner' ? 45 : result === 'last' ? 10 : 0 })

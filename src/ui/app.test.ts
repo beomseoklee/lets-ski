@@ -219,12 +219,12 @@ it('keeps only the app and connected preview subscribed and removes both on unmo
   create('Ada')
   for (let i = 0; i < 5; i++) {
     control('nav-compete').click()
-    expect(unsubscribe).toHaveBeenCalledTimes(i + 1)
+    expect(unsubscribe).toHaveBeenCalledTimes(2 * i + 1)
     control('nav-home').click()
-    expect(spy).toHaveBeenCalledTimes(i + 3)
+    expect(spy).toHaveBeenCalledTimes(2 * i + 4)
   }
   unmount()
-  expect(unsubscribe).toHaveBeenCalledTimes(7)
+  expect(unsubscribe).toHaveBeenCalledTimes(12)
 })
 
 function checkArt(selector: string, path: string, width: number, height: number) {

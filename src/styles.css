@@ -180,7 +180,7 @@ skier-view > :is(.home-player, canvas) {
 }
 skier-view.ready .home-player { visibility: hidden }
 skier-view.ready { touch-action: pan-y; cursor: grab }
-.race-portraits skier-view { width: clamp(5rem, 12vw, 9rem) }
+skier-view[hidden] { display: none }
 
 .transfer { margin-top: 1.5rem }
 .import-result { overflow-wrap: anywhere }
