@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, EQUIPMENT, STORAGE_KEY, TRAINING_OPTIONS } from '../skier'
+import { createSkierStore, EQUIPMENT, SEALED_KEY, STORAGE_KEY, TRAINING_OPTIONS } from '../skier'
 import { mountApp } from './app'
 
 const root = document.createElement('div')
@@ -28,7 +28,7 @@ function control(key: string) {
   return root.querySelector<HTMLButtonElement>(`[data-focus-key="${key}"]`)!
 }
 function create(name: string) {
-  const input = root.querySelector('input')!
+  const input = root.querySelector<HTMLInputElement>('.slot input')!
   input.value = name
   input.form!.requestSubmit()
 }
@@ -38,14 +38,14 @@ function navigate(hash: string) {
 }
 
 it('validates names, fills five slots and offers no sixth', () => {
-  const input = root.querySelector('input')!
+  const input = root.querySelector<HTMLInputElement>('.slot input')!
   expect(input.maxLength).toBe(20)
   create(' ')
   expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBeTruthy()
   for (let i = 1; i <= 5; i++) {
     create('Skier ' + i)
     control('nav-select').click()
-    expect(root.querySelectorAll('input')).toHaveLength(5 - i)
+    expect(root.querySelectorAll('.slot input')).toHaveLength(5 - i)
   }
   expect(root.querySelectorAll('article')).toHaveLength(5)
   expect(root.textContent).toContain('All five slots')
@@ -66,7 +66,7 @@ it('renders names literally and manages focus through cancel and delete', () => 
   control('slot-1-keep').click()
   remove.click()
   control('slot-1-confirm').click()
-  expect(root.querySelectorAll('input')).toHaveLength(5)
+  expect(root.querySelectorAll('.slot input')).toHaveLength(5)
   expect(document.activeElement).toBe(root.querySelector('h2'))
 })
 
@@ -131,19 +131,23 @@ it('keeps failed edits intact and restores focus after successful edits', () => 
   expect(document.activeElement).toBe(root.querySelector('h2'))
 })
 
-it.each(['broken', '{"version":4}'])('backs up %s only after confirmation', raw => {
+it.each(['broken', '{"version":5}'])('backs up %s only after confirmation', raw => {
   localStorage.setItem(STORAGE_KEY, raw)
   reload()
   control('reset').click()
-  expect(localStorage.length).toBe(1)
+  expect(Object.keys(localStorage)).toEqual([STORAGE_KEY])
   control('reset-confirm').click()
   expect(Object.values(localStorage)).toContain(raw)
-  expect(root.querySelectorAll('input')).toHaveLength(5)
+  expect(Object.keys(localStorage).sort()).toEqual(
+    [STORAGE_KEY, expect.stringContaining(STORAGE_KEY + '.backup.'), SEALED_KEY])
+  expect(root.querySelectorAll('.slot input')).toHaveLength(5)
 })
 
 it('backs up damaged entries and retries failed reads', () => {
   localStorage.setItem(STORAGE_KEY, '{"version":1,"skiers":[null]}')
-  vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw Error() })
+  // Startup reads once to upgrade and once to list.
+  const fail = () => { throw Error() }
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(fail).mockImplementationOnce(fail)
   reload()
   control('retry').click()
   expect(root.querySelector('.slot img')).toBeNull()
@@ -151,7 +155,7 @@ it('backs up damaged entries and retries failed reads', () => {
   expect(root.textContent).toContain('backup copy')
   control('slot-1-confirm').click()
   expect(Object.values(localStorage)).toContain('null')
-  expect(root.querySelectorAll('input')).toHaveLength(5)
+  expect(root.querySelectorAll('.slot input')).toHaveLength(5)
 })
 
 it('returns to the previous screen with browser Back', async () => {

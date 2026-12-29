@@ -129,6 +129,8 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     renderIdentity(skier)
   })
   window.addEventListener('hashchange', route)
+  // If this fails, older saves still play and the next change retries.
+  store.upgrade()
   route()
   return () => {
     main.replaceChildren()

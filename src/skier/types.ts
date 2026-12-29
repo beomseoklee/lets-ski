@@ -45,7 +45,9 @@ export interface Failure {
   code: 'unknown-item' | 'unknown-training' | 'already-owned' | 'not-owned'
     | 'insufficient-money' | 'maxed' | 'no-free-sessions' | 'invalid-result' | 'overflow'
     | 'invalid-name' | 'slots-full' | 'not-found' | 'invalid-skier'
-    | 'corrupt-save' | 'newer-version' | 'save-failed' | 'healthy-save'
+    | 'corrupt-save' | 'newer-version' | 'save-failed' | 'healthy-save' | 'damaged'
+    | 'nothing-to-export' | 'file-too-large' | 'not-skier-file' | 'newer-file' | 'damaged-file'
+    | 'save-changed' | 'replace-needed'
   message: string
 }
 export type Result<T> = Failure | ({ ok: true } & T)
@@ -53,6 +55,26 @@ export type SkierResult = Result<{ skier: Skier }>
 export type RaceOutcome = Result<{ skier: Skier, applied: boolean, levelsGained: number }>
 export interface DamagedEntry {
   index: number
+  id?: string
   name?: string
   reason: string
+}
+export interface ExportFile {
+  filename: string
+  text: string
+  count: number
+}
+export interface ImportItem {
+  incoming: Skier
+  /** The healthy skier in this browser that the file would replace. */
+  existing?: Skier
+}
+export interface ImportPlan {
+  text: string
+  /** Exact save text at preview time. */
+  saved: string | null
+  items: ImportItem[]
+  needed: number
+  free: number
+  fits: boolean
 }

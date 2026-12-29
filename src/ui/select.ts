@@ -1,6 +1,7 @@
-import { MAX_NAME_LENGTH, MAX_SKIERS, getLevel, type Result } from '../skier'
+import { MAX_NAME_LENGTH, MAX_SKIERS, getLevel, type Result, type Skier } from '../skier'
 import type { SkierStore } from './context'
 import { artImage, button, el, formatMoney } from './dom'
+import { exportSkiers, renderTransfer } from './transfer'
 
 function action(key: string, label: string, run: () => void, style = '') {
   const control = button(label, run, { class: style })
@@ -34,7 +35,7 @@ function confirmation(key: string, label: string, question: string, run: () => v
 }
 
 export function renderSelect(store: SkierStore, play: (id: string) => void,
-  refresh: () => void, report: (message: string) => void) {
+  refresh: () => void, report: (message: string, error?: boolean) => void) {
   const section = el('section', {}, el('h2', { text: 'Choose a skier', attrs: { tabindex: '-1' } }))
   function finish(result: Result<object>) {
     if (result.ok) refresh()
@@ -56,6 +57,11 @@ export function renderSelect(store: SkierStore, play: (id: string) => void,
   const grid = el('div', { class: 'grid slots' })
   section.append(el('p', { class: 'muted', text: used === MAX_SKIERS
     ? 'All five slots are full.' : `${used} of ${MAX_SKIERS} slots used` }), grid)
+  function exportButton(skier: Skier) {
+    const control = action('export-' + skier.id, 'Export', () => exportSkiers(store.exportSkier(skier.id), report))
+    control.setAttribute('aria-label', 'Export ' + skier.name)
+    return control
+  }
   let next = 0
   for (let i = 0; i < MAX_SKIERS; i++) {
     const key = 'slot-' + (i + 1)
@@ -75,6 +81,7 @@ export function renderSelect(store: SkierStore, play: (id: string) => void,
         el('p', { text: `Level ${getLevel(skier)} · ${skier.unlockedClass} · ${formatMoney(skier.money)}` }),
         el('div', { class: 'actions' },
           action('play-' + skier.id, 'Play', () => play(skier.id), 'btn-primary'),
+          exportButton(skier),
           confirmation(key, 'Delete', `Delete ${skier.name}? This cannot be undone.`,
             () => finish(store.delete(skier.id)))))
     } else {
@@ -97,5 +104,9 @@ export function renderSelect(store: SkierStore, play: (id: string) => void,
       card.append(form)
     }
   }
+  section.append(renderTransfer(store, list.skiers.length > 0, message => {
+    refresh()
+    report(message, false)
+  }, report))
   return section
 }

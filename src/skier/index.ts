@@ -7,3 +7,4 @@ export {
   previewEquipment, previewTraining, applyRaceResult,
 } from './skier'
 export * from './storage'
+export { fileTooLarge } from './transfer'

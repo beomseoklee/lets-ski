@@ -91,31 +91,72 @@ tier 1 at creation. Poles grant equal bonuses to stamina and strength
 
 `skierStore` accesses window.localStorage lazily. For another backend use
 `createSkierStore(storageOrGetter)`. The key `STORAGE_KEY` contains
-`{ version: 3, skiers: [...] }`. Creation timestamps are Unix milliseconds.
+`{ version: 4, skiers: [{ skier, checksum }, ...] }`. Creation timestamps are Unix milliseconds.
 Every failure includes `ok: false`, a code and a user-readable message.
 
 Versions 1 and 2 require exactly speed, turning, balance and stamina.
-Version 3 also requires strength. Versions 2 and 3 require a nonnegative
+Later versions also require strength. Version 2 and later require a nonnegative
 safe integer `freeSessionsUsed`. Counts above the current limit remain valid.
 Reads migrate valid older skiers in memory, adding `START_ABILITY` strength
 and setting usage to zero for version 1. All other fields stay unchanged.
 
-Reads never write. Before the first change to a legacy save, the store backs
-up the exact original text. If backup fails, the operation returns `save-failed`
-and leaves the save untouched. Ordinary version 3 edits skip this backup.
-Damaged entries retain their original text. Optional `legacyDamage` indices
-keep previously invalid entries that would pass version 3 validation marked
-as damaged, even after other entries are removed.
+Ordinary reads never write. `mountApp` calls `upgrade()` once at startup, which
+rewrites a save from versions 1 to 3 with checksums. That rewrite, or any earlier
+change, first backs up the exact original text under `lets-ski.skiers.backup.<time>`.
+If the backup or the write fails, the operation returns `save-failed`, the old
+save stays untouched and the game continues from the migrated copy in memory.
+Damaged entries retain their original text and stay damaged after an upgrade.
+
+### Checksums
+
+Each skier has an HMAC-SHA256 checksum over the save version and its canonical
+JSON (sorted keys, every field included), so formatting never matters. A row
+with a missing or wrong checksum is listed as damaged. It can't be played,
+changed or exported, and other skiers still work. Its text is kept until the
+player confirms removal, which makes a backup.
+
+After the first checksummed write, `lets-ski.skiers.sealed` marks the browser.
+From then on, a save relabeled as version 1 to 3 gets no exemption: rows
+without a valid checksum are damaged.
+
+**This stops casual editing and catches accidental damage. It is not security.**
+The key ships in the page's code, so anyone who reads the code can compute valid
+checksums. These also still work:
+
+- deleting the sealed marker and putting back a save from version 3 or earlier,
+  edited or not, because it looks like a first upgrade
+- restoring an older genuine save or export to undo a purchase or a bad spell
+- running the game's own code from the browser console
+
+Changing the key or the canonical form invalidates every existing save and export.
+
+### Export and import
+
+A file is readable JSON: `{ format: 'lets-ski-skiers', version: 4, skiers: [{ skier, checksum }] }`,
+with the same rows as the save. No version below 4 was ever exported, so import refuses them.
+
+- `exportSkier(id)` and `exportAll()` return `{ filename, text, count, skipped }`.
+  Damaged skiers are left out and counted in `skipped`.
+- `previewImport(text)` checks size (`MAX_IMPORT_BYTES`), format, version, fields
+  and checksums. It returns a `plan` listing each skier, any skier it would replace,
+  and the slots needed and free. It changes nothing.
+- `importSkiers(plan, replace)` checks everything again, then adds all skiers in one
+  write or changes nothing. It refuses with `save-changed` if the save changed since
+  the preview, with `replace-needed` if a skier exists and `replace` is false, and
+  with `slots-full` if they don't fit. A replaced skier also keeps the race IDs
+  recorded in this browser, so no race pays twice.
+- A damaged entry with the same ID is never replaced. The import takes a free slot.
 
 - `list()` returns `{ ok: true, skiers, damaged }`. Each damaged entry reports
-  its original zero-based index, optional name and reason. It occupies one of
+  its original zero-based index, optional ID and name, and reason. Using its ID
+  returns `damaged`. It occupies one of
   five slots. `create(name)` trims names to check 1–20 Unicode code points.
 - `create(name)`, `get(id)` and `save(skier)` return the skier on success.
   Save replaces an existing valid skier and rejects missing race history.
   `delete(id)` removes a valid skier and returns success.
 - `subscribe(listener)` returns an unsubscribe function. The listener receives
   the saved skier synchronously after `update`, `save` or `recordRaceResult`
-  writes a change. Notifications are same-tab only and local to this store
+  writes a change, and after an import replaces that skier. Notifications are same-tab only and local to this store
   instance. Failed, refused and unchanged results produce no notification.
 - Prefer `update(id, s => train(s, 'speed-1'))` for edits. Like
   `recordRaceResult(id, result)`, it reads the latest data, applies a pure

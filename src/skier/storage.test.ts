@@ -1,5 +1,6 @@
+import { skierChecksum } from './checksum'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, getFreeSessionsLeft, STORAGE_KEY, train, type SkierResult } from './index'
+import { createSkierStore, getFreeSessionsLeft, SEALED_KEY, STORAGE_KEY, train, type SkierResult } from './index'
 
 const store = createSkierStore(localStorage)
 const raw = () => localStorage.getItem(STORAGE_KEY)
@@ -64,14 +65,18 @@ it('rejects invalid skier fields and detects duplicate IDs', () => {
     { baseAbilities: { ...a.baseAbilities, speed: 101 } },
   ]) expect(store.save({ ...a, ...patch } as typeof a).ok).toBe(false)
   expect(raw()).toBe(saved)
-  put(JSON.stringify({ version: 3, skiers: [a, a] }))
-  expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0 }, { index: 1 }] })
+  const [row] = JSON.parse(saved!).skiers
+  put(JSON.stringify({ version: 4, skiers: [row, row] }))
+  const reason = 'Duplicate skier ID.'
+  expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0, reason }, { index: 1, reason }] })
+  expect(store.removeDamaged(1).ok).toBe(true)
+  expect(unwrap(store.get(a.id))).toEqual(a)
 })
 
-it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":4,"skiers":[]}',
+it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":5,"skiers":[]}',
   '{"version":1,"skiers":[1,2,3,4,5,6]}'])('protects %s until explicit backup and reset', value => {
   put(value)
-  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":4') ? 'newer-version' : 'corrupt-save' })
+  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":5') ? 'newer-version' : 'corrupt-save' })
   expect(store.create('A').ok).toBe(false)
   expect(store.delete('A').ok).toBe(false)
   expect(raw()).toBe(value)
@@ -170,17 +175,18 @@ it.each([v1, v2])('upgrades both skiers once, preserving damaged text (fixture %
   expect(writes).not.toHaveBeenCalled()
   expect(raw()).toBe(original)
   const added = unwrap(store.create('Cam'))
-  expect(writes.mock.calls).toEqual([[expect.stringContaining(STORAGE_KEY + '.backup.'), original], [STORAGE_KEY, raw()]])
+  expect(writes.mock.calls).toEqual([[expect.stringContaining(STORAGE_KEY + '.backup.'), original], [STORAGE_KEY, raw()], [SEALED_KEY, '1']])
   expect(localStorage.getItem(writes.mock.calls[0]![0])).toBe(original)
   const saved = JSON.parse(raw()!)
-  expect(saved.version).toBe(3)
-  expect(saved.skiers).toEqual([expected[0], rows[1], expected[1], added])
+  expect(saved.version).toBe(4)
+  const sealed = (skier: unknown) => ({ skier, checksum: skierChecksum(skier, 4) })
+  expect(saved.skiers).toEqual([sealed(expected[0]), rows[1], sealed(expected[1]), sealed(added)])
   expect(raw()).toContain(bad)
   expect(store.delete('a').ok).toBe(true)
   expect(raw()).toContain(bad)
   expect(store.list()).toMatchObject({ skiers: [expected[1], added], damaged: [{ index: 0 }] })
-  expect(localStorage.length).toBe(2)
-  expect(writes).toHaveBeenCalledTimes(3)
+  expect(localStorage.length).toBe(3)
+  expect(writes).toHaveBeenCalledTimes(4)
   const removed = store.removeDamaged(0)
   if (!removed.ok || !removed.backupKey) throw Error('Missing entry backup')
   expect(localStorage.getItem(removed.backupKey)).toBe(bad)
