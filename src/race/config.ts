@@ -25,6 +25,7 @@ interface ClassConfig {
   skateSpeed: number // speed where recovery pushes stop, m/s
   reaction: number // seconds of clear sight
   ability: [number, number] // uniform range for each ability
+  minSpeedAbility?: number // lower bound for the speed roll in points
   skill: number // fraction of predicted drift corrected
   error: number // maximum aim error in metres
   hesitation: number // maximum hesitation before a turn in seconds
@@ -38,35 +39,35 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
     length: 680, slope: 17, steepest: 23, halfWidth: 19,
     gateCount: 12, gateWidth: 9, gateOffset: 3.5,
     density: 3, features: 4, clearance: 3.2, speed: 15, skateSpeed: 5, reaction: 2.2,
-    ability: [2, 16], skill: .48, error: 3.35, hesitation: .47,
+    ability: [2, 17], skill: .48, error: 3.35, hesitation: .47,
     prizes: [200, 130, 90, 60, 40, 25, 15, 10], xp: [45, 38, 32, 27, 22, 18, 14, 10],
   },
   intermediate: {
     length: 1100, slope: 20, steepest: 28, halfWidth: 17,
     gateCount: 16, gateWidth: 8, gateOffset: 4.5,
-    density: 4.5, features: 6, clearance: 3, speed: 19, skateSpeed: 6, reaction: 2,
-    ability: [25, 42], skill: .7, error: 3, hesitation: .38,
+    density: 4.5, features: 6, clearance: 3, speed: 21, skateSpeed: 6, reaction: 2,
+    ability: [29, 43], skill: .7, error: 3, hesitation: .38,
     prizes: [400, 260, 180, 120, 80, 50, 30, 20], xp: [75, 63, 54, 45, 38, 30, 23, 16],
   },
   advanced: {
     length: 1400, slope: 24, steepest: 33, halfWidth: 15,
     gateCount: 20, gateWidth: 7.5, gateOffset: 5,
-    density: 6, features: 8, clearance: 2.7, speed: 23, skateSpeed: 8, reaction: 1.8,
-    ability: [42, 61], skill: .82, error: 2.65, hesitation: .3,
+    density: 6, features: 8, clearance: 2.7, speed: 25, skateSpeed: 8, reaction: 1.8,
+    ability: [43, 61], skill: .82, error: 2.65, hesitation: .3,
     prizes: [750, 490, 340, 225, 150, 95, 55, 35], xp: [115, 98, 84, 70, 58, 47, 36, 25],
   },
   expert: {
     length: 1750, slope: 27, steepest: 36, halfWidth: 14,
     gateCount: 21, gateWidth: 7, gateOffset: 4.6,
-    density: 7.5, features: 11, clearance: 2.45, speed: 27, skateSpeed: 11, reaction: 1.6,
-    ability: [63, 79], skill: .96, error: 2.45, hesitation: .24,
+    density: 7.5, features: 11, clearance: 2.45, speed: 30, skateSpeed: 11, reaction: 1.6,
+    ability: [65, 81], skill: .96, error: 2.45, hesitation: .24,
     prizes: [1250, 810, 560, 375, 250, 155, 95, 60], xp: [165, 140, 120, 100, 83, 67, 51, 36],
   },
   master: {
     length: 2200, slope: 30, steepest: 38, halfWidth: 13,
     gateCount: 25, gateWidth: 6.8, gateOffset: 4.8,
-    density: 9, features: 13, clearance: 2.2, speed: 30, skateSpeed: 15, reaction: 1.4,
-    ability: [80, 100], skill: 1, error: 2.15, hesitation: .22,
+    density: 9, features: 13, clearance: 2.2, speed: 34, skateSpeed: 17, reaction: 1.4,
+    ability: [80, 100], minSpeedAbility: 94, skill: 1, error: 2.15, hesitation: .22,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
 }
@@ -97,14 +98,18 @@ export const TERRAIN = {
 // GUESS response rates in 1/s, accelerations in m/s², durations in seconds.
 export const MOTION = {
   skierRadius: .35, // metres
-  dragOnset: 4.5, dragScale: .69, dragGrowth: .11, // m/s + fraction of top speed, 1/m
+  dragOnset: 5.5, dragScale: .61, dragGrowth: .084, // m/s + fraction of top speed, 1/m
   gravity: 9.81, referencePitch: 23.7, glide: 1.1, // degrees, snow deceleration
   skate: 2.8,
   response: 5, gripBase: 6, gripBonus: 10, iceGrip: .16,
   turnBase: .85, turnScale: .32, // rad/s plus ability multiplier
   turnSpeed: 16, // m/s at which turn rate halves
   centerRate: 1.7, maxHeading: 70, // degrees
-  tuckGain: .23, tuckBonus: .02, tuckTurning: .78, // speed bonus and steering multiplier
+  tuckGain: .16, tuckBonus: .012, tuckTurning: .78, // speed bonus and steering multiplier
+  tuckDraft: 3.32, tuckGlide: .98, // m/s minimum wind relief, snow friction fraction
+  tuckAcceleration: 1.85, tuckDrive: 4.5, // m/s², extra fraction of available downhill acceleration
+  carve: .5, edgeDrag: .067, edgeSave: .004, // fraction of speed lost per second at full edge
+  release: 2, releaseLimit: 1.1, // extra drag multiple above cruise, cap in m/s²
   brakeBase: 8, brakeBonus: 5,
   airTurn: .16, landingLoss: .018, softLanding: 1.5, // steering fraction, loss per m/s, threshold m/s
   stumble: 1.2, hitSpeed: .32, // fraction of speed retained on impact
@@ -135,7 +140,7 @@ export const DRIVER = {
   decision: .1, lapse: .055, minLapse: .015, // decision seconds, per-gate lapse probability at zero skill and floor
   late: .55, wide: 1.55, // delay in seconds and aim error multiplier on a lapse
   reserve: 20, resume: 45, // stamina points to stop and restart tucking
-  tuckSteer: .45, // release tuck for sharper turns
+  tuckSteer: .6, tuckEdge: .55, // release tuck for sharper turns
 }
 
 // GUESS world distances in metres, light intensities in lux, fog density in 1/m.

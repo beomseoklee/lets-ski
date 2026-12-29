@@ -23,9 +23,9 @@ export function createOpponents(level: SkierClass, course: Course, seed: number)
   const random = createRng(~seed)
   const names = [...NAMES]
   const [low, high] = CLASSES[level].ability
-  const roll = () => low + (high - low) * random()
+  const roll = (min = low) => min + (high - min) * random()
   return Array.from({ length: OPPONENTS }, (_, i) => {
-    const profile = getControlProfile({ speed: roll(), balance: roll(), turning: roll(), stamina: roll(), strength: roll() })
+    const profile = getControlProfile({ speed: roll(CLASSES[level].minSpeedAbility), balance: roll(), turning: roll(), stamina: roll(), strength: roll() })
     const name = names.splice(Math.floor(random() * names.length), 1)[0]!
     return {
       id: i + 1, name, state: initialState(), handling: getHandling(profile),
@@ -120,6 +120,7 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
   const turn = gate ? Math.abs(Math.atan2(after.x - gate.x, after.s - gate.s) - heading) : 0
   const brake = vs > d.minBrake && (blocked || Math.abs(angle) * vs > rate * ahead ||
     distance < vs * d.brakeAhead && turn > rate * d.entry)
-  const tuck = !passing && !brake && Math.abs(steer) < d.tuckSteer && state.stamina > (state.tucking ? d.reserve : d.resume)
+  const tuck = !passing && !brake && Math.abs(steer) < d.tuckSteer && Math.abs(state.edge) < d.tuckEdge
+    && state.stamina > (state.tucking ? d.reserve : d.resume)
   return { steer, tuck, brake }
 }

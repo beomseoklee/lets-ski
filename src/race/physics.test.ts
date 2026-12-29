@@ -3,10 +3,10 @@ import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { addRelief } from './terrain'
 import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
 
-function plane(pitch: number) {
+function plane(pitch: number, level: typeof SKIER_CLASSES[number] = 'beginner') {
   const ds = -Math.tan(pitch * Math.PI / 180)
   const height = (s: number) => ds * s
-  return { ...generateCourse('beginner', 1), length: 5000, halfWidth: 100, center: () => 0,
+  return { ...generateCourse(level, 1), length: 5000, halfWidth: 100, center: () => 0,
     gates: [], obstacles: [], ice: [], height, surface: (s: number) => ({ y: height(s), ds, dx: 0 }) }
 }
 const course = plane(18)
@@ -63,6 +63,57 @@ it('trades stamina and steering for tuck speed and slows on braking or exhaustio
   expect(tuck.stamina).toBeLessThan(normal.stamina)
   expect(stepRacer({ ...moving, stamina: 0 }, turn, h, course).speed).toBeLessThan(normal.speed)
   expect(stepRacer(moving, { ...idle, brake: true }, h, course).speed).toBeLessThan(normal.speed)
+})
+
+it.each(SKIER_CLASSES)('builds tuck speed smoothly and carves without braking on %s', level => {
+  const track = plane(CLASSES[level].slope, level)
+  function within(value: number, min: number, max: number) {
+    expect(value).toBeGreaterThanOrEqual(min)
+    expect(value).toBeLessThanOrEqual(max)
+  }
+  for (const n of [10, 60, 95]) {
+    const ability = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
+    const step = (r: typeof moving, input = idle) => stepRacer(r, input, ability, track)
+    let glide = initialState()
+    for (let i = 0; i < 60 / STEP; i++) glide = step(glide)
+    const gain = (r: typeof moving) => (r.speed - glide.speed) * 3.6
+    let held = glide, tapped = glide
+    for (let i = 1; i <= 15 / STEP; i++) {
+      const next = step(held, { ...idle, tuck: true })
+      expect(next.speed - held.speed).toBeLessThan(3 * STEP)
+      held = next
+      tapped = step(tapped, { ...idle, tuck: i % 12 < 6 })
+      expect(tapped.speed).toBeLessThanOrEqual(held.speed)
+      if (i === 1 / STEP) within(gain(held), 6, 9)
+      if (i === 2 / STEP) within(gain(held), 9, 14)
+    }
+    // Below 48 km/h the absolute minimum takes precedence over the percentage cap.
+    expect(gain(held)).toBeGreaterThanOrEqual(Math.max(12, .15 * glide.speed * 3.6))
+    expect(gain(held)).toBeLessThanOrEqual(Math.max(12.25, .25 * glide.speed * 3.6))
+    let released = held
+    for (let i = 1; i <= 3 / STEP; i++) {
+      const next = step(released)
+      expect(next.speed).toBeLessThan(released.speed)
+      released = next
+      if (i === 1 / STEP) expect(gain(released)).toBeGreaterThan(.2 * gain(held))
+    }
+    expect(Math.abs(gain(released))).toBeLessThan(.2 * gain(held))
+
+    function loss(seconds: number, reverse: boolean, brake = false) {
+      const ticks = Math.round(seconds / STEP)
+      let state = glide, slowest = glide.speed
+      for (let i = 0; i < 2 * ticks + 2 / STEP; i++) {
+        const steer = brake ? 0 : i < ticks ? 1 : reverse && i < 2 * ticks ? -1 : 0
+        state = step(state, { steer, brake: brake && i < ticks, tuck: false })
+        slowest = Math.min(slowest, state.speed)
+      }
+      return 100 * (1 - slowest / glide.speed)
+    }
+    within(loss(.2, true), 0, 2)
+    within(loss(.45, true), 3, 6)
+    within(loss(.9, true), 6, 12)
+    expect(loss(1.5, false)).toBeLessThan(.4 * loss(1, false, true))
+  }
 })
 
 it('slides farther on ice and returns from deep snow', () => {
