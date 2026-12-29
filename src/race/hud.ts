@@ -1,32 +1,56 @@
 import { el } from '../ui/dom'
 import { MOTION, VIEW } from './config'
-import type { Race } from './types'
+import type { Course, Race } from './types'
 
 export function clock(seconds: number) {
   const ticks = Math.round(seconds * 100)
   return Math.floor(ticks / 6000) + ':' + ((ticks % 6000) / 100).toFixed(2).padStart(5, '0')
 }
 
+// Accumulate 3D centreline lengths at the terrain's metre samples.
+function profile({ length, center, height }: Course) {
+  const remaining = new Float64Array(length + 1)
+  let x = center(length), y = height(length, x)
+  const finish = y
+  for (let s = length - 1; s >= 0; s--) {
+    const nextX = center(s), nextY = height(s, nextX)
+    remaining[s] = remaining[s + 1]! + Math.hypot(1, nextX - x, nextY - y)
+    x = nextX
+    y = nextY
+  }
+  function distanceLeft(s: number) {
+    if (s <= 0) return remaining[0]!
+    if (s >= length) return 0
+    const i = Math.floor(s)
+    return remaining[i]! + (s - i) * (remaining[i + 1]! - remaining[i]!)
+  }
+  return { finish, distanceLeft }
+}
+
 export function createHud(race: Race) {
-  const position = el('strong')
-  const time = el('span')
-  const speed = el('span', { class: 'race-speed' })
-  const gates = el('span', { attrs: { title: 'Gates passed and missed' } })
-  const descent = el('span', { class: 'race-descent', attrs: { title: 'Pitch and vertical drop remaining' } })
   const { course } = race
-  const finish = course.height(course.length, course.center(course.length))
+  const { finish, distanceLeft } = profile(course)
+  const stats = el('div', { class: 'race-stats' })
+  function stat(label: string, className?: string) {
+    const value = el('output', { class: className, attrs: { 'aria-label': label, 'aria-live': 'off' } })
+    stats.append(el('label', {}, label, value))
+    return (text: string) => {
+      if (value.textContent !== text) value.textContent = text
+    }
+  }
+  const place = stat('Place')
+  const time = stat('Time (min:s)')
+  const speed = stat('Speed', 'race-speed')
+  const gates = stat('Gates passed / missed')
+  const slope = stat('Slope')
+  const height = stat('Height left')
+  const distance = stat('Distance left')
   const stamina = el('progress', { attrs: { max: String(MOTION.stamina), 'aria-label': 'Stamina' } })
+  stats.append(el('label', {}, 'Stamina', stamina))
   const dots = race.racers.map(r => el('i', { attrs: { title: r.name } }))
   const track = el('div', { class: 'race-track', attrs: { 'aria-label': 'Course progress' } }, ...dots)
   const notice = el('strong', { class: 'race-notice', attrs: { 'aria-live': 'polite' } })
-  const viewport = el('div', { class: 'race-view', attrs: { tabindex: '-1' } },
-    el('div', { class: 'race-stats' },
-      el('div', {}, position, time, speed),
-      el('div', {}, descent, gates, el('label', {}, 'Stamina ', stamina))),
-    notice, track)
-  let lastPlace = 0
-  let lastSpeed = -1
-  let lastGate = -1
+  const viewport = el('div', { class: 'race-view', attrs: { tabindex: '-1' } }, stats, notice, track)
   let lastElapsed = -1
   let message = ''
   let until = 0
@@ -42,26 +66,20 @@ export function createHud(race: Race) {
   function update(current: Race, paused: boolean) {
     const player = current.racers[0]!.state
     if (player.elapsed !== lastElapsed) {
-      const place = current.standings.find(r => !r.id)!.place
-      const kmh = Math.round(player.speed * 3.6)
-      if (place !== lastPlace) position.textContent = place + ' / ' + dots.length
-      if (kmh !== lastSpeed) speed.textContent = kmh + ' km/h'
       const { ds, y } = course.surface(player.s, player.x)
-      const pitch = Math.round(Math.atan(-ds) * 180 / Math.PI)
-      const terrain = pitch + '° ↘ ' + Math.max(0, Math.round(y - finish)) + ' m'
-      if (descent.textContent !== terrain) descent.textContent = terrain
-      if (lastGate !== player.nextGate)
-        gates.textContent = player.nextGate - player.missed + ' passed · ' + player.missed + ' missed'
-      time.textContent = clock(player.elapsed)
+      place(current.standings.find(r => !r.id)!.place + ' / ' + dots.length)
+      time(clock(player.elapsed))
+      speed(Math.round(player.speed * 3.6) + ' km/h')
+      gates(player.nextGate - player.missed + ' / ' + player.missed)
+      slope(Math.round(Math.atan(-ds) * 180 / Math.PI) + '°')
+      height(Math.max(0, Math.round(y - finish)) + ' m')
+      distance(Math.round(distanceLeft(player.s)) + ' m')
       viewport.classList.toggle('race-miss', player.missSlow > 0)
       if (stamina.value !== player.stamina) stamina.value = player.stamina
       for (let i = 0; i < dots.length; i++) {
         dots[i]!.style.left = current.racers[i]!.state.s / race.course.length * 100 + '%'
       }
       lastElapsed = player.elapsed
-      lastPlace = place
-      lastSpeed = kmh
-      lastGate = player.nextGate
     }
     const text = paused ? 'Paused · P or Esc to resume' : current.countdown > 0 ? String(Math.ceil(current.countdown))
       : player.elapsed < until ? message : player.elapsed < .7 ? 'Go!' : ''

@@ -19,6 +19,7 @@ Contact is gentle for the first three seconds. After that, give other skiers roo
 - Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.
 - Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
 - Press **M** to mute or unmute race sounds.
+- **Distance left** follows the bends and slope of the course centreline. **Height left** is the vertical drop to the finish. Both are in metres.
 - Train **strength** to get pushed less in collisions and **balance** to stay upright. Both help you get up faster.
 - Finish in the top three to unlock the next class. Results save automatically. A four-minute timeout counts as a DNF and earns no money or XP. Leaving before the race ends discards the run.
 

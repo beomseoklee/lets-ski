@@ -259,15 +259,17 @@ it('calls out the lost speed only while recovering and keeps the field labelled'
   const { start, scene, host } = setup()
   start()
   const race = scene.draw.mock.lastCall![1] as Race
-  const descent = host.querySelector('.race-descent')!
   const drop = Math.round(-race.course.height(race.course.length, race.course.center(race.course.length)))
-  expect(descent.textContent).toMatch(new RegExp('° ↘ ' + drop + ' m$'))
+  expect(host.querySelector('[aria-label="Height left"]')?.textContent).toBe(drop + ' m')
+  const { ds } = race.course.surface(0, race.racers[0]!.state.x)
+  expect(host.querySelector('[aria-label="Slope"]')?.textContent).toBe(Math.round(Math.atan(-ds) * 180 / Math.PI) + '°')
   const gate = race.course.gates[0]!
   race.phase = 'racing'
   race.countdown = 0
   Object.assign(race.racers[0]!.state, { s: gate.s - .01, x: gate.x + gate.width, vs: 15, speed: 15 })
   tick(2)
   expect(host.textContent).toContain('Missed gate! You lost speed')
+  expect(host.querySelector('[aria-label="Gates passed / missed"]')?.textContent).toBe('0 / 1')
   expect(host.querySelector('.race-miss .race-speed')).toBeTruthy()
   expect([...host.querySelectorAll('.race-track i')].map(dot => dot.getAttribute('title')))
     .toEqual(race.racers.map(r => r.name))
