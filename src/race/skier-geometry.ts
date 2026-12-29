@@ -20,7 +20,7 @@ export function suitMaterial(id: number, look: GearLook) {
   return material
 }
 
-type Ring = [height: number, radius: number, depth?: number, offset?: number, rise?: number]
+type Ring = [height: number, radius: number, depth?: number, offset?: number, rise?: number, curve?: number]
 const { sin, cos, PI } = Math
 
 // Join elliptical cross sections directly into one indexed mesh per moving part.
@@ -43,8 +43,8 @@ function builder() {
   }
   function lathe(color: number, rings: Ring[], sides = 16, curve = 0) {
     surface(rings.length, sides, (i, angle) => {
-      const [y, r, d = r, z = 0, rise = 0] = rings[i]!
-      return [r * sin(angle), y + curve * sin(angle) ** 2 + rise * Math.abs(sin(angle)), z + d * cos(angle), color]
+      const [y, r, d = r, z = 0, rise = 0, bend = curve] = rings[i]!
+      return [r * sin(angle), y + bend * sin(angle) ** 2 + rise * Math.abs(sin(angle)), z + d * cos(angle), color]
     })
   }
   function panel(color: number, rings: Ring[], angle: number, width: number, lift = .003) {
@@ -77,18 +77,18 @@ function shape(build: (tools: ReturnType<typeof builder>) => void) {
 
 function torso({ yoke, zip }: GearLook['suit']) {
   return shape(({ lathe, panel }) => {
-    const hem: Ring[] = [[-.116, 0], [-.113, .18, .131], [-.108, .208, .157],
-      [-.096, .216, .165], [-.066, .216, .165], [-.059, .21, .159]]
-    const waist: Ring[] = [hem[5]!, [.04, .213, .159], [.17, .19, .14], [.29, .214, .16]]
+    // Roll the hem into the seat, cutting higher over the sides of the hips.
+    const hem: Ring[] = [[-.09, .144, .117, 0, 0, .05], [-.089, .172, .132, 0, 0, .048],
+      [-.078, .19, .145, 0, 0, .041], [-.052, .204, .158, 0, 0, .027]]
+    const waist: Ring[] = [[-.012, .211, .164], [.04, .213, .159], [.17, .19, .14], [.29, .214, .16]]
     const chest: Ring = [.39, .226, .166]
     const shoulder: Ring[] = [[.44, .225, .151], [.48, .193, .121], [.524, .095, .08], [.524, 0]]
-    lathe(jacket, hem, 24)
     const seam: Ring = yoke === 'panels' ? [.425, .226, .158, 0, -.055] : [.31, .217, .162, 0, .092]
     if (yoke === 'white' || yoke === 'panels') {
-      lathe(jacket, [...waist, seam], 24)
+      lathe(jacket, [...hem, ...waist, seam], 24)
       lathe(snow, [seam, ...shoulder], 24)
     } else {
-      lathe(jacket, [...waist, chest, ...shoulder], 24)
+      lathe(jacket, [...hem, ...waist, chest, ...shoulder], 24)
       if (yoke === 'stripe') lathe(snow, [[.305, .213, .158], [.316, .227, .166],
         [.373, .237, .171], [.388, .224, .156]], 24, .04)
       else lathe(zip, [[.313, .228, .168, 0, .089], [.333, .229, .17, 0, .089]], 24)
@@ -268,8 +268,8 @@ export function geometry({ suit, helmet: cap, skis, boots, poles }: GearLook, ca
     return part
   }
   return {
-    pelvis: get('pelvis', () => shape(({ lathe }) => lathe(trousers, [[-.104, 0], [-.091, .124, .085],
-      [-.052, .172, .117], [.024, .18, .121], [.078, .15, .093], [.09, 0]], 20))),
+    // Equal depth and height let the jacket pivot over the trousers in a tuck.
+    pelvis: get('pelvis', () => shape(({ ball }) => ball(trousers, 0, 0, 0, .18, .156, .156, 20))),
     torso: get(suit.id, () => torso(suit)),
     helmet: get(cap.id, () => helmet(cap)),
     ski: get(skis.id + boots.id, () => ski(skis, boots)),

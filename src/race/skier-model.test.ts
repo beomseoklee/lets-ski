@@ -197,6 +197,48 @@ it('keeps the jacket visible from the chase position at rest, tucked, braking an
   }
 })
 
+it('keeps the curved hem tucked just inside the trousers through turns, flight and recovery', () => {
+  const { root, body, pose } = figure()
+  const pelvis = root.getObjectByName('pelvis')!
+  const hem = body.geometry.getAttribute('position')
+  const ray = new T.Raycaster()
+  const duration = CONTACT.recovery
+  const recovery = Array.from({ length: 11 }, (_, i) => ({
+    speed: 0, fall: { time: duration - CONTACT.rise * i / 10, duration, source: 'skier' as const },
+  }))
+  for (const stance of [{}, { tucking: true }, { airborne: true }, { edge: -1 }, { edge: 1, tucking: true },
+    { lastInput: { brake: true, steer: 0, tuck: false } }, ...recovery]) {
+    pose(stance)
+    const center = pelvis.getWorldPosition(new T.Vector3())
+    for (let i = 0; i < 24; i++) {
+      const point = body.localToWorld(new T.Vector3().fromBufferAttribute(hem, i))
+      const inward = center.clone().sub(point).normalize()
+      ray.set(point.clone().addScaledVector(inward, -.1), inward)
+      const hit = ray.intersectObject(pelvis)[0]!
+      expect(hit.distance).toBeLessThan(.1)
+      expect(hit.point.distanceTo(point)).toBeLessThan(.033)
+    }
+  }
+})
+
+it('shows a rounded trouser seat directly below the jacket in a rear close-up', () => {
+  const { root, hips, pose } = figure()
+  pose({ tucking: true })
+  const ray = new T.Raycaster()
+  function back(y: number) {
+    ray.set(hips.localToWorld(new T.Vector3(0, y, 1)), new T.Vector3(0, 0, -1))
+    return ray.intersectObject(root)[0]!
+  }
+  const seat = back(0)
+  expect(seat.object.name).toBe('pelvis')
+  for (const y of [-.065, .065]) {
+    const curve = back(y)
+    expect(curve.object).toBe(seat.object)
+    expect(curve.distance).toBeGreaterThan(seat.distance + .01)
+  }
+  expect(back(.14).object.name).toBe('torso')
+})
+
 it('shares only matching variants and keeps even mixed sets under 11k triangles with the marker', () => {
   const cache = new Map<string, T.BufferGeometry>()
   const base = skier(0, gearLook(), cache)
