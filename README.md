@@ -9,7 +9,7 @@ Even at $10 per finish, fifteen races pay for your first $150 coaching session.
 
 ## How to race
 
-Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear red and a navy helmet. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
+Open **Compete** in a WebGL 2 browser and pick an unlocked class. Try on gear in **Buy** to see how it changes your skier, and look for the orange ring under you on the slope. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
 
 Ski between the flags marked with yellow arrows. Missing a gate immediately cuts your speed to 40%. Ice reduces grip. A glancing hit can make you wobble, and a hard collision or landing can knock you down.
 

@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { expect, it, vi } from 'vitest'
 import { CONTACT, FIGURE as f, STEP } from './config'
+import { EQUIPMENT_SLOTS } from '../skier'
+import { gearLook } from './gear-look'
 import { initialState } from './physics'
 import { skier } from './skier-model'
 import type { RacerState } from './types'
@@ -83,7 +85,7 @@ it('shares all geometry across eight independently fading skiers and releases it
   next.checkJoints()
 })
 
-it('keeps boots and hands attached with knees forward and elbows back and out', () => {
+it('keeps the hands and boots connected and directs the knees forward through every stance', () => {
   const { pose, limbs, checkJoints } = figure()
   for (const edge of [-1, -.5, 0, .5, 1]) {
     for (const stance of [{ speed: 0 }, {}, { tucking: true }, { airborne: true },
@@ -93,8 +95,15 @@ it('keeps boots and hands attached with knees forward and elbows back and out', 
       for (const { side, shin, thigh, ski, arm, sleeve, glove } of limbs) {
         const ankle = new T.Vector3(0, f.ankle, 0).applyQuaternion(ski.quaternion).add(ski.position)
         expect(shin.position.z).toBeLessThan((ankle.z + thigh.position.z) / 2)
-        expect(sleeve.position.z).toBeGreaterThan((arm.position.z + glove.position.z) / 2)
-        expect(sleeve.position.x * side).toBeGreaterThan((arm.position.x + glove.position.x) * side / 2)
+        if (stance.tucking) {
+          expect(sleeve.position.z).toBeLessThan(shin.position.z - .12)
+          expect(sleeve.position.x * side).toBeLessThan(arm.position.x * side)
+          expect(Math.abs(sleeve.position.y - glove.position.y)).toBeLessThan(.08)
+          expect(glove.position.z).toBeLessThan(-.8)
+        } else {
+          expect(sleeve.position.z).toBeGreaterThan((arm.position.z + glove.position.z) / 2)
+          expect(sleeve.position.x * side).toBeGreaterThan((arm.position.x + glove.position.x) * side / 2)
+        }
       }
     }
   }
@@ -171,4 +180,54 @@ it.each([false, true])('clears the snow through the fall and plants hands to ris
   expect(hand).toBeLessThan(.1)
   expect(knee).toBeLessThan(.13)
   expect(hips.position.y).toBeCloseTo(f.stand)
+})
+
+it('keeps the jacket visible from the chase position at rest, tucked, braking and airborne', () => {
+  const { root, body, pose } = figure()
+  const camera = new T.Vector3(0, 4, 7)
+  const ray = new T.Raycaster()
+  for (const stance of [{ speed: 0 }, {}, { tucking: true }, { airborne: true },
+    { lastInput: { brake: true, steer: 0, tuck: false } }]) {
+    pose(stance)
+    for (const height of [.06, .18, .29, .38]) {
+      const back = body.localToWorld(new T.Vector3(0, height, .14))
+      ray.set(camera, back.sub(camera).normalize())
+      expect(ray.intersectObject(root)[0]?.object.name).toBe('torso')
+    }
+  }
+})
+
+it('shares only matching variants and keeps even mixed sets under 11k triangles with the marker', () => {
+  const cache = new Map<string, T.BufferGeometry>()
+  const base = skier(0, gearLook(), cache)
+  const mixed = gearLook({ helmet: 'helmet-2', suit: 'suit-3', boots: 'boots-2', skis: 'skis-4', poles: 'poles-4' })
+  const other = skier(0, mixed, cache)
+  const rival = skier(1, mixed, cache)
+  expect(rival.marker).toBeUndefined()
+  expect(rival.body.geometry).toBe(base.body.geometry)
+  expect(other.body.geometry).not.toBe(base.body.geometry)
+  expect(other.body.geometry).toBe(skier(0, { ...mixed, boots: gearLook().boots }, cache).body.geometry)
+  const tiers = [1, 2, 3, 4].map(tier =>
+    gearLook(Object.fromEntries(EQUIPMENT_SLOTS.map(slot => [slot, slot + '-' + tier]))))
+  const checked = new Set<T.BufferGeometry>()
+  let max = 0
+  for (const { suit } of tiers) for (const { helmet } of tiers) for (const { poles } of tiers)
+    for (const { boots } of tiers) for (const { skis } of tiers) {
+      const model = skier(0, { suit, helmet, poles, boots, skis }, cache)
+      let triangles = 0, meshes = 0
+      for (const object of [model.root, model.shadow]) object.traverse(o => {
+        if (!(o instanceof T.Mesh)) return
+        triangles += o.geometry.index.count / 3
+        meshes++
+        if (!checked.has(o.geometry)) {
+          expect(o.geometry.getAttribute('normal').array.every(Number.isFinite)).toBe(true)
+          checked.add(o.geometry)
+        }
+      })
+      expect(meshes).toBe(17)
+      max = Math.max(max, triangles)
+    }
+  expect(max).toBeLessThanOrEqual(11000)
+  for (const part of cache.values()) part.dispose()
+  expect(cache.size).toBe(0)
 })

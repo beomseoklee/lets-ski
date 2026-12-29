@@ -423,3 +423,28 @@ it('tumbles around the hips, lies prone and pushes up without rolling the chase 
   expect(shadow.material.opacity).toBeGreaterThan(faded)
   view.dispose()
 })
+
+it('marks only the player on the snow normal, leaves the tracks open and fades on a fall', () => {
+  const race = createRace({ skierClass: 'beginner', seed: 8, playerName: 'Sue',
+    playerProfile: getControlProfile({ speed: 40, turning: 40, balance: 40, strength: 40, stamina: 40 }) })
+  const view = createScene(document.createElement('div'), race)
+  const state = race.racers[0]!.state
+  view.draw(race, race, 1, 1)
+  const [scene] = render.mock.lastCall!
+  const markers = scene.getObjectsByProperty('name', 'player-marker')
+  expect(markers).toHaveLength(1)
+  const marker = markers[0] as T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
+  expect(marker.parent?.name).toBe('shadow-0')
+  const { ds, dx } = race.course.surface(state.s, state.x)
+  expect(marker.getWorldDirection(new T.Vector3()).dot(new T.Vector3(-dx, 1, ds).normalize())).toBeCloseTo(1)
+  expect(marker.material.depthWrite).toBe(false)
+  const colors = marker.geometry.getAttribute('color'), pos = marker.geometry.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(pos.getX(i)) < .25) expect(colors.getW(i)).toBe(0)
+  }
+  expect(marker.material.opacity).toBeGreaterThan(.5)
+  state.fall = { time: 1, duration: 2, source: 'skier' }
+  view.draw(race, race, 1, 1)
+  expect(marker.material.opacity).toBe(0)
+  view.dispose()
+})

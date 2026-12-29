@@ -65,3 +65,28 @@ it('distinguishes the bonus from the effective change at the cap', () => {
   expect(card?.textContent).toContain('+3 speed')
   expect(card?.textContent).toContain('No change')
 })
+
+it('tries gear by hover, keyboard or touch, restores worn gear on leave and never charges for previews', () => {
+  const { action, screen, reload } = setup()
+  const saved = reload()
+  document.body.append(screen)
+  const card = action('helmet-3').closest('article')!
+  const tryOn = card.querySelector<HTMLButtonElement>('[aria-label="Try on Pro helmet"]')!
+  const view = screen.querySelector('skier-view')!
+  const caption = screen.querySelector('.fitting strong')!
+  card.dispatchEvent(new Event('pointerenter'))
+  expect(caption.textContent).toBe('Trying on Pro helmet')
+  expect(view.getAttribute('aria-label')).toContain('Pro helmet')
+  card.dispatchEvent(new Event('pointerleave'))
+  expect(view.getAttribute('aria-label')).toContain('Starter helmet')
+  tryOn.focus()
+  expect(caption.textContent).toBe('Trying on Pro helmet')
+  tryOn.blur()
+  expect(caption.textContent).toBe(saved.name)
+  tryOn.click()
+  expect(view.getAttribute('aria-label')).toContain('Pro helmet')
+  screen.querySelector<HTMLButtonElement>('.fitting button')!.click()
+  expect(view.getAttribute('aria-label')).toContain('Starter helmet')
+  expect(reload()).toEqual(saved)
+  screen.remove()
+})

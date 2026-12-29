@@ -1,4 +1,4 @@
-import { getLevel, skierStore, type Skier } from '../skier'
+import { getLevel, skierStore, type EquipmentSlot, type Skier } from '../skier'
 import type { Screen, ScreenContext } from './context'
 import { artImage, button, el, formatMoney } from './dom'
 import { renderSelect } from './select'
@@ -35,7 +35,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     route()
   }
 
-  const commit: ScreenContext['commit'] = (result, message) => {
+  const commit: ScreenContext['commit'] = (result, message, slot) => {
     if (!result.ok) {
       announce(result.message)
       return false
@@ -43,7 +43,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     const scrollY = window.scrollY
     const key = (document.activeElement as HTMLElement | null)?.dataset.focusKey
     active = result.skier
-    render(key)
+    render(key, slot)
     announce(message, false)
     window.scrollTo(0, scrollY)
     return true
@@ -66,7 +66,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     header.replaceChildren(banner)
   }
 
-  function render(key?: string) {
+  function render(key?: string, slot?: EquipmentSlot) {
     if (active && screen !== 'select') {
       const nav = el('nav', { attrs: { 'aria-label': 'Game' } })
       for (const [target, label] of links) {
@@ -77,7 +77,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
       }
       renderIdentity(active)
       header.replaceChildren(title, identity, nav)
-      main.replaceChildren(screens[screen]({ skier: active, store, go, commit }))
+      main.replaceChildren(screens[screen]({ skier: active, store, go, commit }, slot))
     } else {
       showBanner()
       main.replaceChildren(renderSelect(store, id => go('home', id), route, announce))
@@ -131,6 +131,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
   window.addEventListener('hashchange', route)
   route()
   return () => {
+    main.replaceChildren()
     unsubscribe()
     window.removeEventListener('hashchange', route)
   }

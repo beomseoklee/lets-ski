@@ -1,7 +1,9 @@
-import { getSkierControlProfile, type SkierClass } from '../skier'
+import { getSkierControlProfile, type Skier, type SkierClass } from '../skier'
+import { skierView } from '../ui/skier-view'
 import type { SkierStore } from '../ui/context'
 import { artImage, button, el, formatMoney } from '../ui/dom'
 import type { RaceArt } from './art'
+import { gearLook } from './gear-look'
 import { STEP } from './config'
 import { clock, createHud } from './hud'
 import { createRace, stepRace } from './race'
@@ -23,7 +25,7 @@ interface MountOptions {
 const keys = new Set(['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW',
   'ArrowDown', 'KeyS', 'Space', 'KeyM', 'KeyP', 'Escape'])
 
-function results(root: HTMLElement, options: MountOptions, race: Race, raceId: string, unlocked: SkierClass) {
+function results(root: HTMLElement, options: MountOptions, race: Race, raceId: string, skier: Skier) {
   const { skierId, store, skierClass, onRaceAgain, onExit } = options
   const heading = el('h3', { text: 'Race results', attrs: { tabindex: '-1' } })
   const table = el('table', { class: 'race-results' })
@@ -41,7 +43,7 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
   }
   const payment = el('p', { attrs: { 'aria-live': 'polite' } })
   const portraits = el('div', { class: 'race-portraits' },
-    artImage('skiers/player.png', 'You', 'race-portrait'),
+    skierView({ skier, store }).element,
     artImage(`skiers/rival-${skierClass}.png`, 'Rival', 'race-portrait'))
   const panel = el('div', { class: 'panel' }, heading,
     el('div', { class: 'race-finish' }, portraits, table), payment,
@@ -60,7 +62,7 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
     saved = true
     const prize = dnf ? 0 : prizeFor(skierClass, place)
     const xp = dnf ? 0 : xpFor(skierClass, place)
-    const promotion = outcome.skier.unlockedClass !== unlocked ? ' · Unlocked ' + outcome.skier.unlockedClass : ''
+    const promotion = outcome.skier.unlockedClass !== skier.unlockedClass ? ' · Unlocked ' + outcome.skier.unlockedClass : ''
     payment.textContent = (prize ? (outcome.applied ? 'Paid ' : 'Already paid ') : 'No prize paid · ') +
       formatMoney(prize) + ' · +' + xp + ' XP · Levels gained ' + outcome.levelsGained + promotion +
       ' · Balance ' + formatMoney(outcome.skier.money)
@@ -117,10 +119,10 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     unavailable(saved.message)
     return unmount
   }
-  const { unlockedClass } = saved.skier
+  const { skier } = saved
   const raceId = createRaceId()
   let current = createRace({ skierClass, seed: Math.floor(Math.random() * 2 ** 32),
-    playerName: saved.skier.name, playerProfile: getSkierControlProfile(saved.skier) })
+    playerName: skier.name, playerProfile: getSkierControlProfile(skier) })
   let previous = current
   const hud = createHud(current)
   const input: Input = { steer: 0, tuck: false, brake: false }
@@ -191,7 +193,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
         sound.step(previous, current, input.brake)
         if (current.phase === 'finished') {
           stop()
-          results(root, options, current, raceId, unlockedClass)
+          results(root, options, current, raceId, skier)
           return
         }
       }
@@ -210,7 +212,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     mute,
     button('Leave race', leave)))
   try {
-    scene = factory(hud.viewport, current, options.art.textures)
+    scene = factory(hud.viewport, current, options.art.textures, gearLook(skier.equipped))
     // The class picker starts this race from a click, after loading local art.
     if (paused) sound.pause(true)
     else if (navigator.userActivation?.hasBeenActive !== false) sound.gesture()

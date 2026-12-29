@@ -3,6 +3,7 @@ import type { RaceTextures } from './art'
 import { OPPONENTS, START_SPACING, VIEW as v } from './config'
 import { createEffects } from './effects'
 import { landscape } from './models'
+import type { GearLook } from './gear-look'
 import { skier } from './skier-model'
 import type { Race } from './types'
 
@@ -13,7 +14,7 @@ export interface RaceScene {
   dispose(): void
 }
 
-export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures): RaceScene {
+export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures, look?: GearLook): RaceScene {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const scene = new T.Scene()
   function dispose() {
@@ -42,7 +43,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     camera.rotation.order = 'YXZ'
     let lift = v.above
     const models = race.racers.map(({ id }) => {
-      const model = skier(id)
+      const model = skier(id, look)
       model.shadow.name = 'shadow-' + id
       model.root.name = 'skier-' + id
       scene.add(model.root, model.shadow)

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, SKIER_CLASSES } from '../skier'
+import { buyEquipment, equip, createSkierStore, SKIER_CLASSES } from '../skier'
 import { renderCompete } from '../ui/compete'
 import * as artModule from './art'
 import * as mountModule from './mount'
@@ -296,4 +296,17 @@ it('retains short collision and obstacle notices across skipped draw ticks', () 
   check({ falls: 1, fall: { source: 'skier', time: 0, duration: 2 } }, 'Collision! You fell')
   const obstacle = { s: 1, x: 0, radius: 1, kind: 'rock', solid: true, hardness: 1, height: 2 } as const
   check({ impact: { obstacle, speed: 12, angle: 0 } }, 'You hit a rock')
+})
+
+it('uses the gear saved at the start for the entire race', () => {
+  const { host, options, scene, skier } = setup()
+  const { store } = options
+  expect(store.update(skier.id, s => buyEquipment({ ...s, money: 400 }, 'suit-2')).ok).toBe(true)
+  const factory = vi.fn(() => scene)
+  const stop = mountModule.mountRace(host, options, factory)
+  expect(store.update(skier.id, s => equip(s, 'suit-1')).ok).toBe(true)
+  tick(4)
+  expect(factory).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), options.art.textures,
+    expect.objectContaining({ suit: expect.objectContaining({ id: 'suit-2' }) }))
+  stop()
 })
