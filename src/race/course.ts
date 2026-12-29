@@ -45,7 +45,7 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
   const line = (s: number, lane = 0) => racingLine({ gates, length, center }, s, lane)
   const features: Feature[] = []
   const obstacles: Obstacle[] = []
-  const kinds = ['moguls', 'ruts', 'ice', 'ramp', 'narrow'] as const
+  const kinds = ['moguls', 'ruts', 'ice', 'drop', 'narrow'] as const
   const shift = Math.floor(random() * kinds.length)
   const scale = c.speed / CLASSES.master.speed
   let narrows = 0
@@ -56,12 +56,20 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
       continue
     }
     const s = t.start + (length - t.start - t.clear - t.landing) * (i + .4 + random() * .2) / c.features
-    const ramp = kind === 'ramp'
-    const height = ramp ? t.rampHeight : kind === 'ruts' ? -t.rutDepth : kind === 'moguls' ? t.mogulHeight : 0
-    const width = ramp ? t.rampWidth : t.fieldWidth * (.5 + scale / 2)
+    if (kind === 'drop') {
+      // Land before the next turn, leaving the flags on undisturbed snow.
+      const lip = Math.floor(s / spacing) * spacing + (spacing - t.dropLength) / 2
+      const x = center(lip) + (random() * 2 - 1) * (halfWidth - t.dropWidth / 2)
+      const mid = lip + t.dropLength / 2
+      const height = terrain.reliefHeight(kind, mid, t.dropWidth, t.dropLength)
+      features.push({ kind, x, s: mid, width: t.dropWidth, length: t.dropLength, height })
+      continue
+    }
+    const width = t.fieldWidth * (.5 + scale / 2)
     // Keep a clean option alongside each feature, even across a bend.
     const sign = line(s) > center(s) ? -1 : 1
-    const extent = ramp ? t.rampLength / 2 : t.fieldLength / 2
+    const extent = t.fieldLength / 2
+    const height = terrain.reliefHeight(kind, s, width, 2 * extent)
     let edge = -Infinity
     for (const station of [s - extent, s, s + extent]) {
       const i = Math.floor(station / spacing)
@@ -71,13 +79,13 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
       if (height) edge = Math.max(edge, sign * center(station))
     }
     const x = sign * Math.min(sign * center(s) + halfWidth - width / 2, edge + width * (.5 + random() / 5))
-    features.push({ s, x, kind, width, length: ramp ? t.rampLength : t.fieldLength, height: height * scale })
+    features.push({ s, x, kind, width, length: 2 * extent, height })
   }
   const surface = addRelief(terrain, features)
-  const ramps = features.filter(p => p.kind === 'ramp')
+  const drops = features.filter(p => p.kind === 'drop')
   function open(s: number, r: number) {
     return s - r >= t.start && s + r <= length - t.clear &&
-      ramps.every(p => s + r < p.s - p.length / 2 || s - r > p.s + p.length / 2 + t.landing)
+      drops.every(p => s + r < p.s - p.length / 2 - t.approach || s - r > p.s + p.length / 2 + t.landing)
   }
 
   // Protect both the carved line and a direct chord between flags. Pad the
@@ -181,5 +189,5 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
   obstacles.sort((a, b) => a.s - b.s)
   features.sort((a, b) => a.s - b.s)
   const ice = features.filter(p => p.kind === 'ice')
-  return { skierClass, length, halfWidth, ...surface, gates, obstacles, features, ice }
+  return { skierClass, length, halfWidth, elevation: terrain.elevation, ...surface, gates, obstacles, features, ice }
 }

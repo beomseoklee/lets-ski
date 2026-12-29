@@ -14,7 +14,7 @@ export interface Obstacle extends Point {
   axis?: Point // log centre to end
 }
 export interface Feature extends IcePatch {
-  kind: 'moguls' | 'ruts' | 'ice' | 'ramp' | 'narrow'
+  kind: 'moguls' | 'ruts' | 'ice' | 'drop' | 'narrow'
   height: number
 }
 export interface IcePatch extends Point { width: number, length: number }
@@ -22,6 +22,7 @@ export interface Course {
   skierClass: SkierClass
   length: number
   halfWidth: number
+  elevation: (s: number) => number // centre before local snow features
   height: (s: number, x: number) => number
   surface: (s: number, x: number) => { y: number, ds: number, dx: number }
   center: (s: number) => number

@@ -1,7 +1,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { turnRate } from './handling'
-import { CLASSES, CONTACT, createRace, createRng, getHandling, OPPONENTS, STEP, stepField, stepRacer, TIME_LIMIT, type Race, type Input } from './index'
+import { CONTACT, createRace, createRng, getHandling, OPPONENTS, STEP, stepField, stepRacer, TIME_LIMIT, type Race, type Input } from './index'
 
 const results: Record<string, Record<string, number>> = {}
 afterAll(() => console.table(results))
@@ -112,8 +112,8 @@ function run(race: Race, ability: number, ai?: ReturnType<typeof stats>, steerKe
 }
 
 it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level => {
-  const [lowAbility, highAbility] = CLASSES[level].ability
-  const ability = (lowAbility + highAbility) / 2
+  // Keep the benchmark independent of opponent tuning.
+  const ability = { beginner: 10, intermediate: 34.5, advanced: 55, expert: 72.5, master: 90 }[level]
   const ai = stats()
   const trainedAI = stats()
   let falls = 0, trainedFalls = 0
@@ -154,7 +154,7 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   const { passes, playerSkierFalls, ...opponents } = ai
   results[level] = {
     ...Object.fromEntries(Object.entries(opponents).map(([key, value]) => [key, +(value / starts).toFixed(3)])),
-    podium: podiums / count, playerFalls: falls / count, passes: passes / count,
+    ability, place: places / count, podium: podiums / count, playerFalls: falls / count, passes: passes / count,
     skierFallsPerPass: +(playerSkierFalls / passes).toFixed(3), time: +(controlled.time / count).toFixed(2),
   }
   expect(ai.finishes).toBe(starts)
@@ -168,9 +168,9 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   if (level === 'advanced' || level === 'expert' || level === 'master') {
     expect(controlled.misses / count).toBeLessThan(.75)
     expect(places / count).toBeLessThan(5)
-    expect(podiums / count).toBeLessThanOrEqual(.5)
+    expect(podiums / count).toBeLessThanOrEqual(.6)
   } else {
-    expect(podiums / count).toBeLessThanOrEqual(level === 'beginner' ? .45 : .6)
+    expect(podiums / count).toBeLessThanOrEqual(level === 'beginner' ? .5 : .6)
   }
   expect(controlled.misses).toBeLessThan(idle.misses * .6)
   expect(controlled.crashes).toBeLessThan(idle.crashes * .6)
@@ -186,8 +186,9 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
     results[level]!.trainedFalls = trainedFalls / count
     results[level]!.trainedPasses = trainedAI.passes / count
     results[level]!.trainedSkierFallsPerPass = +(trainedAI.playerSkierFalls / trainedAI.passes).toFixed(3)
+    expect(podiums / count).toBeGreaterThanOrEqual(.45)
     expect(falls / count).toBeGreaterThanOrEqual(.15)
-    expect(falls / count).toBeLessThanOrEqual(.8)
+    expect(falls / count).toBeLessThanOrEqual(.35)
     expect(trainedFalls / count).toBeLessThanOrEqual(.2)
     expect(trainedAI.finishes).toBe(starts)
     expect(trainedAI.startFalls).toBe(0)

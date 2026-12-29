@@ -6,9 +6,10 @@ import { getHandling, turnRate } from './handling'
 import type { Course, Obstacle } from './types'
 
 it('repeats the same layout and bends for a seed', () => {
-  const { center, surface, height, ...layout } = generateCourse('advanced', 0)
-  const { center: again, surface: surface2, height: height2, ...repeat } = generateCourse('advanced', 0)
+  const { center, surface, height, elevation, ...layout } = generateCourse('advanced', 0)
+  const { center: again, surface: surface2, height: height2, elevation: elevation2, ...repeat } = generateCourse('advanced', 0)
   expect(surface(252, 0)).toEqual(surface2(252, 0))
+  expect(elevation(90)).toBe(elevation2(90))
   expect(height(90, 5)).toBe(height2(90, 5))
   expect(repeat).toEqual(layout)
   expect(again(423)).toBe(center(423))
@@ -54,11 +55,11 @@ it.each(SKIER_CLASSES)('keeps a turnable, visible corridor from all eight lanes 
     })).toBe(true)
     const ends = (s: number, r: number) => s - r >= t.start && s + r <= length - t.clear
     expect(features.every(p => ends(p.s, p.length / 2))).toBe(true)
-    const ramps = features.filter(p => p.kind === 'ramp')
+    const drops = features.filter(p => p.kind === 'drop')
     expect(obstacles.every(o => {
       const r = o.radius + Math.abs(o.axis?.s ?? 0)
       return o.solid && o.height > 0 && o.hardness > 0 && ends(o.s, r)
-        && ramps.every(p => o.s + r < p.s - p.length / 2 || o.s - r > p.s + p.length / 2 + t.landing)
+        && drops.every(p => o.s + r < p.s - p.length / 2 - t.approach || o.s - r > p.s + p.length / 2 + t.landing)
         && gates.every(g => Math.abs(o.s - g.s) > r || Math.abs(o.x - g.x) > g.width / 2 + o.radius + (o.axis?.x ?? 0))
     })).toBe(true)
     const span = c.reaction * c.speed

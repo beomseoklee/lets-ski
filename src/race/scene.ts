@@ -18,7 +18,7 @@ export interface RaceScene {
 export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures, look?: GearLook): RaceScene {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(v.fov, 1, .1, v.far)
+  const camera = new T.PerspectiveCamera(undefined, 1, .1, v.far)
   const blur = createBlur(renderer, scene, camera)
   function dispose() {
     blur.dispose()
@@ -44,7 +44,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     scene.add(camera)
     camera.position.x = race.racers[0]!.state.x
     camera.rotation.order = 'YXZ'
-    let lift = v.above
+    let boost = 0
     const models = race.racers.map(({ id }) => {
       const model = skier(id, look)
       model.shadow.name = 'shadow-' + id
@@ -114,31 +114,36 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       const s = -player.z
       drawDistance(s)
       const start = 1 - smoothstep(s, 0, v.launch)
-      const lanes = (OPPONENTS * START_SPACING + 2) / (camera.aspect * Math.tan(degToRad(v.fov / 2)))
-      const distance = v.back + Math.max(0, lanes - v.back) * start
+      // Aim down the long profile, ignoring individual bumps and landings.
+      const grade = (course.elevation(s) - course.elevation(s + v.pitchLook)) / v.pitchLook
+      // Shift the lens down on steep faces so verticals converge less at the edges.
+      const slope = T.MathUtils.radToDeg(Math.atan(grade))
+      const steep = T.MathUtils.inverseLerp(v.shallow, v.steep, slope)
+      const shift = steep * v.shift
+      const pitch = degToRad(slope + v.tilt - steep * v.correction)
+      const speed = Math.min(1, state.speed / v.fast)
+      boost = reducedMotion?.matches ? 0 : damp(boost, v.boost * speed, v.viewResponse, dt)
+      const halfFov = Math.atan(Math.tan(pitch) / (1 - 2 * (v.horizon + shift))) + degToRad(boost / 2)
+      camera.rotation.x = -pitch
+      camera.fov = T.MathUtils.radToDeg(2 * halfFov)
+      camera.setViewOffset(camera.aspect, 1, 0, shift, camera.aspect, 1)
+
+      // Back-project the ski contact point so zoom and pitch keep the same framing.
+      const lanes = (OPPONENTS * START_SPACING + v.startMargin) / camera.aspect
+      const height = v.halfHeight + Math.max(0, lanes - v.halfHeight) * start
+      const depth = height / Math.tan(halfFov)
+      const lift = height * (2 * (v.feet + shift) - 1)
+      const distance = depth * Math.cos(pitch) - lift * Math.sin(pitch)
       const bend = (course.center(s + v.look) - course.center(s)) / v.look * (1 - start)
       const pos = camera.position
       const trail = player.x - bend * distance
       pos.x = trail + T.MathUtils.clamp(damp(pos.x - trail, 0, v.follow, dt), -v.lateralLag, v.lateralLag)
       pos.z = player.z + distance
-      const ground = course.height(-pos.z, pos.x)
-      const speed = Math.min(1, state.speed / v.fast)
-      camera.fov = reducedMotion?.matches ? v.fov : damp(camera.fov, v.fov + v.boost * speed, v.pitchResponse, dt)
-      camera.updateProjectionMatrix()
-      const maxPitch = degToRad(camera.fov / 2 - v.horizonMargin)
-      const maxLift = distance * Math.tan(maxPitch + degToRad(v.framing))
-      const above = Math.max(ground - player.y, 0) + v.above + (distance - v.back) * .35
-      lift = start === 1 ? above : damp(lift, Math.min(above, maxLift), v.follow, dt)
-      pos.y = Math.max(ground + v.clearance, player.y + lift)
-      const target = course.height(s + v.look, player.x + bend * v.look)
-      const pitch = Math.atan2(pos.y - target, (distance + v.look) * Math.hypot(1, bend))
-      // Reserve sky even when the slope itself exceeds half the vertical field of view.
-      const down = Math.min(pitch, maxPitch)
-      camera.rotation.x = start === 1 ? -down : damp(camera.rotation.x, -down, v.pitchResponse, dt)
+      pos.y = player.y + depth * Math.sin(pitch) + lift * Math.cos(pitch)
       camera.rotation.y = damp(camera.rotation.y, -Math.atan(bend), v.follow, dt)
       camera.rotation.z = reducedMotion?.matches ? 0 :
-        damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.pitchResponse, dt)
-      horizon.position.set(pos.x, textures?.backdrop ? 0 : pos.y, pos.z)
+        damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.viewResponse, dt)
+      horizon.position.copy(pos)
       horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
       effects.draw(pos, !!reducedMotion?.matches)
       updateOverlap(current)

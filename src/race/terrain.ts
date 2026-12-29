@@ -19,52 +19,50 @@ function sample(table: Float64Array, i: number, u: number) {
   return { value: b + u * (m + u * (p + u * q)), slope: m + u * (2 * p + 3 * u * q) }
 }
 
+// The derivative lies between the three controls of its quadratic Bezier curve.
+function slopes(table: Float64Array, i: number) {
+  const left = (table[i + 2]! - table[i]!) / 2
+  const right = (table[i + 3]! - table[i + 1]!) / 2
+  const middle = 3 * (table[i + 2]! - table[i + 1]!) - left - right
+  return { max: Math.max(left, middle, right), size: Math.max(Math.abs(left), Math.abs(middle), Math.abs(right)) }
+}
+
 export function createTerrain(level: SkierClass, seed: number) {
   const { length, halfWidth, slope: pitch, steepest } = CLASSES[level]
   const random = createRng(~seed)
   const phase = () => tau * random()
-  const bend = phase(), variation = phase(), face = phase(), bumps = phase()
+  const bend = phase(), variation = phase(), face = phase()
   const mean = grade(pitch)
-  const amplitude = grade(steepest) - mean
-  const scale = Math.sqrt(pitch / CLASSES.beginner.slope)
+  const power = t.easing + t.spread * Math.sin(face)
+  const extra = (grade(steepest) - mean) / power
+  const bottom = mean - extra
   const start = 64
   const end = length + MOUNTAIN.beyond + 20
   const table = () => new Float64Array(end + start + 4)
-  const path = table(), base = table(), bank = table(), shoulder = table()
+  const path = table(), base = table(), bank = table()
   let angle = bend
   let y = 0
   for (let s = -start - 1; s <= end + 2; s++) {
     const i = s + start + 1
-    const fade = smooth((s - 5) / t.launch) * smooth((length - s) / t.launch)
-    const wave = tau * s / (t.pitchCycle * scale) + face + t.waveVariation * Math.sin(s / t.waveScale + variation)
-    const gradeHere = mean + amplitude * (.84 * Math.sin(wave) - .12 * Math.cos(2 * wave))
-    const launch = smooth(s / t.launch)
-    y -= ((1 - launch) * mean * t.launchGrade + launch * gradeHere) * smooth(1 - (s - length) / t.runout)
-    base[i] = y + fade * t.bump * Math.sin(s / t.bumpScale + bumps)
+    const fade = smooth(s / t.bankFade) * smooth((length - s) / t.bankFade)
+    // Integrate a steadily easing grade with a fixed total drop.
+    const left = length - s
+    if (left >= 0) y = -s * mean - extra * left * (1 - (left / length) ** power)
+    else y -= bottom + (mean * t.exitGrade - bottom) * smooth(-left / t.runout)
+    base[i] = y
     path[i] = t.bend * Math.sin(angle)
-    // Positive curvature turns right, so the left shoulder is higher.
-    bank[i] = fade * (t.bank * Math.sin(angle) + t.sideSlope * Math.sin(s / t.bankScale + bumps))
-    shoulder[i] = t.relief * Math.sin(s / t.flankScale + variation)
+    bank[i] = fade * mean * t.bank * Math.sin(angle)
     angle += tau / t.wavelength * (1 + t.variation * Math.sin(s / t.bendScale + variation))
-  }
-  const radius = t.rollRadius * scale
-  for (let s = t.rollSpacing; s < length - t.clear; s += t.rollSpacing) {
-    // Leave the gate approach grounded.
-    let i = start + 1 + s + Math.floor(random() * t.clear)
-    while (i < length + start - t.clear && base[i - 1]! - base[i]! > mean) i++
-    if (i >= length + start - t.clear) break
-    const spacing = length / (CLASSES[level].gateCount + 1)
-    const approach = spacing - (i - start - 1) % spacing
-    if (approach < t.gateApproach && pitch >= CLASSES.advanced.slope) continue
-    for (let j = -Math.floor(radius); j <= radius; j++)
-      base[i + j]! += t.rollHeight * (1 + Math.cos(Math.PI * j / radius)) / 2
-    s = i - start - 1
   }
   const origin = path[start + 1]!, top = base[start + 1]!
   const index = (s: number) => Math.min(end, Math.max(-start, Math.floor(s))) + start
   function center(s: number) {
     const i = index(s)
     return sample(path, i, s + start - i).value - origin
+  }
+  function elevation(s: number) {
+    const i = index(s)
+    return sample(base, i, s + start - i).value - top
   }
   function surface(s: number, x: number) {
     const i = index(s), u = s + start - i
@@ -73,13 +71,61 @@ export function createTerrain(level: SkierClass, seed: number) {
     const tilt = sample(bank, i, u)
     const offset = x - (route.value - origin)
     const outside = Math.max(0, Math.abs(offset) - halfWidth)
-    const flank = outside ? sample(shoulder, i, u) : null
-    const rise = outside * outside / (outside + halfWidth)
-    const dx = tilt.value + (flank ? flank.value * Math.sign(offset) * (1 - (halfWidth / (outside + halfWidth)) ** 2) : 0)
-    const ds = hill.slope + tilt.slope * offset + (flank ? flank.slope * rise : 0) - route.slope * dx
-    return { y: hill.value - top + tilt.value * offset + (flank ? flank.value * rise : 0), ds, dx }
+    if (!outside) return {
+      y: hill.value - top + tilt.value * offset,
+      ds: hill.slope + tilt.slope * offset - route.slope * tilt.value, dx: tilt.value,
+    }
+    // Blend from the bank into opposite, slowly opening valley walls.
+    const sign = Math.sign(offset)
+    const phase = s / t.wallScale + face
+    const rise = outside * outside / (outside + t.shoulder)
+    const cross = t.wall + sign * (t.opening * Math.sin(phase) - tilt.value)
+    const dx = tilt.value + cross * sign * (1 - (t.shoulder / (outside + t.shoulder)) ** 2)
+    const ds = hill.slope + tilt.slope * (offset - sign * rise) - route.slope * dx
+      + sign * rise * t.opening * Math.cos(phase) / t.wallScale
+    return { y: hill.value - top + tilt.value * offset + cross * rise, ds, dx }
   }
-  return { center, surface, height: (s: number, x: number) => surface(s, x).y }
+
+  function reliefHeight(kind: Feature['kind'], s: number, width: number, span: number) {
+    if (kind === 'ice') return 0
+    const drop = kind === 'drop', rut = kind === 'ruts'
+    const scale = Math.min(1, CLASSES[level].speed / CLASSES.advanced.speed)
+    const depth = scale < 1 ? t.smallDrop : t.dropDepth
+    const height = drop ? -depth : (rut ? -t.rutDepth : t.mogulHeight) * scale
+    // max |d(1-u²)²/du| = 8/(3√3). Only recovery can oppose gravity on a drop.
+    const peak = 8 / (3 * Math.sqrt(3))
+    const along = drop ? 1.5 / (span - t.dropFace) : peak * (rut ? 2 : 6) / span
+    const across = peak * (drop ? 2 : rut ? 10 : 4) / width
+    let limit = Math.abs(height)
+    const minimum = t.minimum * mean
+    for (let i = index(s - span / 2); i <= index(s + span / 2); i++) {
+      const turn = slopes(path, i).size
+      const rotation = slopes(bank, i).size
+      const descent = -slopes(base, i).max - rotation * halfWidth
+      // At fixed x the bank moves past us. Following a bend we cross the feature.
+      const straight = descent - turn * (Math.abs(bank[i + 1]!) + rotation) - minimum
+      const curved = descent - minimum * Math.hypot(1, turn)
+      limit = Math.min(limit, straight / along, curved / (along + turn * across))
+    }
+    return Math.sign(height) * limit
+  }
+  return { center, surface, elevation, height: (s: number, x: number) => surface(s, x).y, reliefHeight }
+}
+
+type Ground = Pick<ReturnType<typeof createTerrain>, 'center' | 'height' | 'surface'>
+
+// Rounded lip and landing with a constant extra grade between them.
+function dropFace(a: number, span: number) {
+  const { dropFace: face, roundLip: r } = t
+  if (a >= face) {
+    const u = (a - face) / (span - face)
+    return { value: 1 - smooth(u), slope: -6 * u * (1 - u) / (span - face) }
+  }
+  const rate = 1 / (face - r)
+  const d = Math.min(a, face - a)
+  if (d >= r) return { value: (a - r / 2) * rate, slope: rate }
+  const rounded = rate * d * d / (2 * r)
+  return { value: a < r ? rounded : 1 - rounded, slope: rate * d / r }
 }
 
 // Compact, C1 hills. Reduce to the cell containing the skis, even in a field.
@@ -96,9 +142,9 @@ function relief(p: Feature, s: number, x: number) {
     width /= 5
     b -= 2 * width * Math.round(b / (2 * width))
   } else {
-    // Long approach, short downhill face.
-    a -= length / 2
-    length *= a > 0 ? .5 : 1.5
+    const { value, slope } = dropFace(a + length, p.length)
+    const v = b / width, w = 1 - v * v
+    return { y: p.height * value * w * w, ds: p.height * slope * w * w, dx: -4 * p.height * value * v * w / width }
   }
   const u = a / length, v = b / width
   const l = Math.max(0, 1 - u * u), w = Math.max(0, 1 - v * v)
@@ -106,7 +152,7 @@ function relief(p: Feature, s: number, x: number) {
   return { y: h * l * w, ds: -4 * h * u * w / length, dx: -4 * h * v * l / width }
 }
 
-export function addRelief(terrain: ReturnType<typeof createTerrain>, features: Feature[]) {
+export function addRelief(terrain: Ground, features: Feature[]) {
   const at: Feature[] = []
   for (const p of features) {
     if (!p.height) continue

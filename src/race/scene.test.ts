@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { FIGURE, MOUNTAIN, TERRAIN, VIEW } from './config'
-import { generateCourse } from './course'
+import { CLASSES, FIGURE, MOUNTAIN, TERRAIN, VIEW } from './config'
+import { generateCourse, racingLine } from './course'
 import { landscape } from './models'
 import { skier } from './skier-model'
 import { createRace, stepRace } from './race'
@@ -131,6 +131,14 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
       expect(positions.getY(i) - y).toBeCloseTo(.025, 3)
     }
   }
+  const drops = course.features.filter(p => p.kind === 'drop')
+  const lips = slope.getObjectsByProperty('name', 'drop') as T.Mesh[]
+  expect(lips).toHaveLength(drops.length)
+  lips.forEach((mesh, i) => {
+    const p = drops[i]!
+    const points = mesh.geometry.getAttribute('position')
+    expect(-(points.getZ(0) + points.getZ(points.count - 1)) / 2).toBeCloseTo(p.s - p.length / 2, 3)
+  })
   const boxes = batch(slope, 'BoxGeometry')
   const rocks = course.obstacles.filter(o => o.kind === 'rock')
   const trees = course.obstacles.filter(o => o.kind === 'tree')
@@ -355,16 +363,14 @@ it.each(SKIER_CLASSES)('follows the fall line above the ground with the horizon 
       expect(p.y).toBeGreaterThan(course.height(-p.z, p.x) + 1)
       expect(p.y).toBeGreaterThan(state.y)
       expect(camera.rotation.x).toBeLessThan(0)
-      expect(camera.fov).toBeLessThanOrEqual(VIEW.fov + VIEW.boost)
+      expect(camera.fov).toBeLessThan(110)
       const horizon = new T.Vector3(p.x, p.y, p.z - 500).project(camera)
       expect(horizon.y).toBeGreaterThan(0)
       expect(horizon.y).toBeLessThan(1)
       const root = scene.getObjectByName('skier-0')!
       const skier = root.position.clone().project(camera)
       expect(Math.abs(skier.x)).toBeLessThan(.5)
-      expect(skier.y).toBeGreaterThan(-.95)
-      expect(skier.y).toBeLessThan(0)
-      if (course.surface(s, x).ds < -.6) expect(skier.y).toBeLessThan(-1 / 3)
+      expect(Math.abs((1 - skier.y) / 2 - VIEW.feet)).toBeLessThan(.02)
       const { ds, dx } = course.surface(s, x)
       const up = new T.Vector3(0, 1, 0).applyQuaternion(root.quaternion)
       expect(up.dot(new T.Vector3(-dx, 1, ds).normalize())).toBeCloseTo(1)
@@ -422,6 +428,110 @@ it('tumbles around the hips, lies prone and pushes up without rolling the chase 
   view.draw(race, race, 1, 1 / 60)
   expect(shadow.material.opacity).toBeGreaterThan(faded)
   view.dispose()
+})
+
+it.each(SKIER_CLASSES)('looks down on the next 250 m and sees the next flags on %s', skierClass => {
+  const { slope, speed } = CLASSES[skierClass]
+  const point = new T.Vector3()
+  let depression = Infinity, clearance = Infinity, skyGap = Infinity
+  let stations = 0, walls = 0, long = 0, far = 0, remaining = 0
+  let minHorizon = 1, maxHorizon = 0, minLine = 1, maxLine = 0, minAngle = 90, ratio = 1
+  for (const seed of [3, 17, 38]) {
+    const race = createRace({ skierClass, seed, playerName: 'Ada',
+      playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60, strength: 60 }) })
+    const { course } = race
+    const host = document.createElement('div')
+    Object.defineProperties(host, { clientWidth: { value: 1600 }, clientHeight: { value: 900 } })
+    const view = createScene(host, race)
+    view.resize()
+    const state = race.racers[0]!.state
+    let pitch = 0
+    for (let s = 0; s <= course.length; s += 5) {
+      const x = racingLine(course, s)
+      Object.assign(state, { x, s, y: course.height(s, x), speed, edge: .75 })
+      view.draw(race, race, 1, 1)
+      const camera = render.mock.lastCall![1]
+      camera.updateMatrixWorld()
+      const eye = camera.position
+      if (s && Math.abs(pitch - camera.rotation.x) > T.MathUtils.degToRad(.3)) throw Error('Pitch jerk at ' + s)
+      pitch = camera.rotation.x
+      const up = new T.Vector3(0, 1, 0).transformDirection(camera.matrixWorldInverse)
+      const scale = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+      const offsetY = camera.projectionMatrix.elements[9]
+      const horizon = (1 + offsetY - up.z / scale / up.y) / 2
+      minHorizon = Math.min(minHorizon, horizon)
+      maxHorizon = Math.max(maxHorizon, horizon)
+      const dx = course.center(s + 60) - course.center(s)
+      const drop = course.elevation(s) - course.elevation(s + 60)
+      const angle = Math.atan2(drop, Math.hypot(dx, 60))
+      minAngle = Math.min(minAngle, T.MathUtils.radToDeg(angle))
+      point.set(dx, -drop, -60).add(eye).project(camera)
+      minLine = Math.min(minLine, (1 - point.y) / 2)
+      maxLine = Math.max(maxLine, (1 - point.y) / 2)
+
+      function visible(d: number, offset: number) {
+        const x = course.center(s + d) + offset
+        const y = course.height(s + d, x)
+        point.set(x, y, -s - d).project(camera)
+        if (Math.max(Math.abs(point.x), Math.abs(point.y)) >= 1) return false
+        const span = s + d + eye.z
+        for (let i = 1; i < span; i++) {
+          const snow = course.height(i - eye.z, eye.x + (x - eye.x) * i / span)
+          if (snow > eye.y + (y - eye.y) * i / span) return false
+        }
+        return true
+      }
+      stations++
+      if ([-1, 1].every(side => [100, 125, 150].some(d => visible(d, side * MOUNTAIN.width)))) walls++
+      if (s + 250 <= course.length) {
+        remaining++
+        if (visible(250, 0)) long++
+        if (visible(Math.min(400, course.length - s), 0)) far++
+      }
+      for (let d = 1; d <= Math.max(250, Math.min(400, course.length - s)); d++) {
+        const mid = course.center(s + d)
+        for (const offset of [-course.halfWidth, 0, course.halfWidth]) {
+          const a = mid + offset, y = course.height(s + d, a)
+          if (!offset) {
+            const grade = (eye.y - y) / Math.hypot(a - eye.x, s + d + eye.z)
+            depression = Math.min(depression, grade)
+            ratio = Math.min(ratio, Math.atan(grade) / angle)
+          }
+          point.set(a, y, -s - d).project(camera)
+          // A horizontal ray is perpendicular to world up, even with camera roll.
+          const horizon = (up.z / scale - up.x * point.x * camera.aspect) / up.y - offsetY
+          skyGap = Math.min(skyGap, horizon - point.y)
+        }
+      }
+      const gate = course.gates.find(g => g.s > s) ?? { s: course.length, x: course.center(course.length), width: 0 }
+      for (const side of [-1, 1]) {
+        const pole = gate.x + side * gate.width / 2
+        const y = course.height(gate.s, pole)
+        point.set(pole, y, -gate.s).project(camera)
+        if (Math.max(Math.abs(point.x), Math.abs(point.y)) >= 1) throw Error('Off screen at ' + s)
+        const span = gate.s + eye.z
+        for (let d = .5; d <= span - .5; d += .5) {
+          const snow = course.height(d - eye.z, eye.x + (pole - eye.x) * d / span)
+          clearance = Math.min(clearance, eye.y + (y - eye.y) * d / span - snow)
+        }
+      }
+    }
+    view.dispose()
+    render.mockClear()
+  }
+  console.log(skierClass, { minHorizon, maxHorizon, minLine, maxLine, minAngle, ratio,
+    walls: walls / stations, long: long / remaining, far: far / remaining, depression: T.MathUtils.radToDeg(Math.atan(depression)), clearance, skyGap })
+  expect(minHorizon).toBeGreaterThanOrEqual(.12)
+  expect(maxHorizon).toBeLessThanOrEqual(.2)
+  expect(minAngle).toBeGreaterThanOrEqual(slope >= 24 ? 20 : 12)
+  expect(minLine).toBeGreaterThanOrEqual(.35)
+  expect(maxLine).toBeLessThanOrEqual(.45)
+  expect(ratio).toBeGreaterThanOrEqual(.75)
+  expect(walls / stations).toBeGreaterThanOrEqual(.8)
+  expect(long / remaining).toBeGreaterThanOrEqual(.7)
+  expect(depression).toBeGreaterThanOrEqual(Math.tan(T.MathUtils.degToRad(slope / 2)))
+  expect(skyGap).toBeGreaterThan(0)
+  expect(clearance).toBeGreaterThan(0)
 })
 
 it('marks only the player on the snow normal, leaves the tracks open and fades on a fall', () => {

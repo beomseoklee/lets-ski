@@ -18,14 +18,14 @@ const palettes = {
   master: { fog: 0xc6dcf6, sky: 0xa4cdff, sun: 0xebf6ff },
 }
 
-function skyline(map: T.Texture, floor: number) {
+function skyline(map: T.Texture) {
   const radius = VIEW.skyDistance
   const height = radius * VIEW.skyHeight
-  // Crop the painted trees. Stretch the lowest mountain faces behind the outer ridge.
-  const geometry = grid(97, 3, (i, j) => {
+  // Keep the lower painted slopes in proportion down to the distant crests.
+  const geometry = grid(97, 4, (i, j) => {
     const angle = Math.PI * (i / 96 - .5)
-    const v = [valley.crop, .34, 2][j]!
-    const y = j ? height * (v - valley.crop) + floor * .32 : floor * 1.6
+    const v = [valley.crop, .14, VIEW.treeLine, 2][j]!
+    const y = j < 2 ? -radius * (j ? .37 : 1) : height * (v - VIEW.treeLine)
     const u = .5 + angle * radius / (height * 2048 / 683)
     return [radius * Math.sin(angle), y, -radius * Math.cos(angle), u, v]
   })
@@ -62,10 +62,27 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
   const edge = course.halfWidth
   const sides = [edge + 3, edge + 8, edge + 14, edge + 22, 55, 85, m.width, 160, m.ridge, valley.flank]
   const bands = [...sides.map(x => -x).reverse(), ...Array.from({ length: 4 * edge + 1 }, (_, i) => i / 2 - edge), ...sides]
-  const material = new T.MeshLambertMaterial({ map, vertexColors: true, flatShading: true })
-  const end = course.length + valley.runout
+  const material = new T.MeshLambertMaterial({ map, vertexColors: true })
+  material.defines = { USE_UV: true, PISTE_EDGE: edge.toFixed(1), SNOW_TILE: m.snowTile.toFixed(1),
+    RIBS: (m.snowTile / m.corduroy).toFixed(2) }
+  // Fade the fine comb marks before they alias. The wider groomer passes carry on into the distance.
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      float rib = vUv.x * RIBS;
+      float detail = 1.0 - smoothstep(0.15, 0.5, fwidth(rib));
+      float groomed = 1.0 - smoothstep(PISTE_EDGE - 1.0, PISTE_EDGE, abs(vUv.x) * SNOW_TILE);
+      diffuseColor.rgb *= 1.0 - vec3(0.085, 0.065, 0.04) * groomed * detail * (1.0 + cos(rib * 6.283185));
+    `)
+  }
+  const trees = course.obstacles.filter(o => o.kind === 'tree')
+  const end = course.length + m.beyond
   for (let start = -32; start < end; start += m.chunk) {
     const patches = course.features.filter(p => p.height && Math.abs(p.s - start - m.chunk / 2) < (m.chunk + p.length) / 2)
+    const shadows = trees.filter(t => {
+      const width = t.radius * TERRAIN.crown * 1.6 + m.shadowSoftness
+      return t.s >= start - width && t.s <= start + m.chunk + t.height * m.shadowReach * m.shadowSkew + width
+    })
     const geometry = grid(bands.length, Math.min(m.chunk, end - start) + 1, (i, j) => {
       const s = start + j, offset = bands[i]!, x = course.center(s) + offset
       const outside = Math.abs(offset) > edge
@@ -74,10 +91,20 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
       const lip = course.height(s, flank ? course.center(s) + Math.sign(offset) * m.width : x)
       const y = T.MathUtils.lerp(lip, floor - 1, Math.max(flank, runout))
       const p = patches.find(p => Math.abs(x - p.x) < p.width / 2 && Math.abs(s - p.s) < p.length / 2)
-      if (p?.kind === 'ramp' && Math.abs(s - p.s - p.length / 4) < .6)
-        return [x, y, -s, x / m.snowTile, s / m.snowTile, .05, .33, .72]
-      const light = outside ? .88 : p ? .76 : s % m.grooming ? 1 : .935
-      return [x, y, -s, x / m.snowTile, s / m.snowTile, light * 1.22, light * 1.18, p ? 1.13 : light * 1.13]
+      // Bake tapered blue shadows into the snow, including over bumps and banks.
+      let shade = 0
+      for (const tree of shadows) {
+        const travel = x - tree.x
+        const u = travel / (tree.height * m.shadowReach)
+        if (u < 0 || u > 1) continue
+        const gap = Math.abs(s - tree.s + travel * m.shadowSkew)
+        const width = tree.radius * TERRAIN.crown * (1.6 - u)
+        shade = Math.max(shade, (1 - T.MathUtils.smoothstep(gap, 0, width + m.shadowSoftness)) * (1 - u * u))
+      }
+      const light = outside || offset % m.grooming === 0 ? .86 : 1
+      return [x, y, -s, offset / m.snowTile, s / m.snowTile,
+        light * (1.06 - .49 * shade - (p ? .18 : 0)),
+        light * (1.08 - .34 * shade - (p ? .13 : 0)), light * (1.12 - .16 * shade)]
     })
     const mesh = new T.Mesh(geometry, material)
     mesh.name = 'piste'
@@ -111,21 +138,39 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   piste(slope, course, textures?.snow ?? null, floor)
   const distant = new T.Group()
   slope.add(distant)
-  const basin = new T.Mesh(new T.PlaneGeometry(VIEW.far, VIEW.far),
-    new T.MeshBasicMaterial({ color: 0xc2dcef, fog: false }))
+  const basin = new T.Mesh(new T.PlaneGeometry(VIEW.far * 2, VIEW.far * 2),
+    new T.MeshBasicMaterial({ color: 0x739db7, fog: false, depthWrite: false }))
   basin.name = 'valley'
   basin.rotation.x = -Math.PI / 2
   basin.position.set(0, floor, -course.length / 2)
+  basin.renderOrder = -1
   distant.add(basin)
-  const channel = (x: number) => course.length + valley.river + 28 * Math.sin(x / 104) + 10 * Math.sin(x / 47)
-  const river = grid(101, 3, (i, j) => {
-    const x = (i - 50) * 25
-    const s = channel(x)
-    const width = valley.bank * (1 + .3 * Math.sin(x / 58))
-    const light = j === 1 ? .75 : 1
-    return [x, floor + .45, -s - width * (j - 1), 0, 0, .31 * light, .7 * light, .92]
+  const color = new T.Color()
+  const tints = Array.from({ length: 60 * 14 }, () =>
+    new T.Color(random() < .34 ? 0x275970 : 0xb4cede).multiplyScalar(.65 + random() * .35))
+  // Duplicate corners so fields meet at sharp borders.
+  const fields = grid(120, 28, (i, j) => {
+    const col = Math.floor(i / 2), row = Math.floor(j / 2)
+    const x = (col - 30 + i % 2 + (row + j % 2) * .23) * valley.field
+    const s = course.length + m.beyond + (row + j % 2) * valley.field + x * .09
+    const tint = tints[row * 60 + col]!
+    return [x, floor, -s, 0, 0, tint.r, tint.g, tint.b]
   })
-  const water = new T.Mesh(river, new T.MeshBasicMaterial({ vertexColors: true, fog: false }))
+  const plots = new T.Mesh(fields, new T.MeshBasicMaterial({ vertexColors: true, fog: false }))
+  plots.name = 'fields'
+  distant.add(plots)
+  const channel = (x: number) => course.length + valley.river +
+    valley.meander * Math.sin(x / valley.bendScale) + valley.ripple * Math.sin(x / valley.rippleScale)
+  const width = (x: number) => valley.bank + valley.lake * Math.exp(-((x / valley.lakeSpan) ** 2))
+  const river = grid(161, 5, (i, j) => {
+    const x = (i - 80) * 25
+    const s = channel(x)
+    color.setHex(j === 2 ? 0x187abb : j % 2 ? 0x41b9da : 0xc2f1ff)
+    return [x, floor + 1, -s - width(x) * (j / 2 - 1), 0, 0, color.r, color.g, color.b]
+  })
+  const water = new T.Mesh(river, new T.MeshBasicMaterial({
+    vertexColors: true, fog: false, polygonOffset: true, polygonOffsetUnits: -2,
+  }))
   water.name = 'river'
   distant.add(water)
 
@@ -136,7 +181,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   const shapes = {
     shade, wood: new T.CylinderGeometry(1, 1, 1, 10), end: new T.IcosahedronGeometry(1, 1),
     pine: new T.PlaneGeometry(), rock: new T.PlaneGeometry(), forest: new T.ConeGeometry(1, 1, 5),
-    woods: new T.ConeGeometry(1, 1, 4), box: new T.BoxGeometry(), cone: new T.ConeGeometry(1, 1, 7),
+    woods: new T.ConeGeometry(1, 1, 3, 1, true), box: new T.BoxGeometry(), cone: new T.ConeGeometry(1, 1, 7),
     stone: new T.DodecahedronGeometry(1), peak: new T.ConeGeometry(1, 1, 5),
   }
   const horizon = new T.Group()
@@ -153,40 +198,35 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     batch.push({ matrix, color: new T.Color(color) })
     return matrix
   }
-  if (textures?.backdrop) horizon.add(skyline(textures.backdrop, floor))
+  if (textures?.backdrop) horizon.add(skyline(textures.backdrop))
   for (let i = -9; i <= 9; i++) {
     const height = 27 + random() * 23
     const distance = 192 + random() * 25
     if (textures?.backdrop) continue
-    stamp('peak', 0x96b7d9, i * 24, height / 2 - 12, distance, 54, height, 34)
-    stamp('peak', snow, i * 24, height * .85 - 12, distance, 16.5, height * .3, 10.5)
+    stamp('peak', 0x96b7d9, i * 24, height / 2 - m.peakBase, distance, 54, height, 34)
+    stamp('peak', snow, i * 24, height * .85 - m.peakBase, distance, 16.5, height * .3, 10.5)
   }
-  // Wrap each ridge around the runout and continue it uphill on both sides.
-  const shadowBlue = new T.Color(0x508edc)
-  const haze = new T.Color(palette.fog)
-  const color = new T.Color()
+  const haze = new T.Color(0xb3d2fc)
   valley.ranges.forEach((range, layer) => {
-    const step = range / 17
-    const flank = Math.ceil((course.length + valley.apron + 100) / step)
-    const columns = 2 * flank + 65
+    const step = range / 48
+    const flank = Math.ceil((course.length + 100) / step)
+    const columns = 2 * flank + 193
     const groves: number[] = []
-    const mist = .09 + layer * .19
-    const height = range * valley.relief[layer]! * (.5 + .5 * Math.min(1, -floor / valley.fullRelief))
+    const mist = valley.mist + layer * valley.mistStep
+    const height = valley.relief[layer]!
     const geometry = grid(columns, 7, (i, j) => {
-      const arc = T.MathUtils.clamp(i - flank, 0, 64)
-      const angle = Math.PI * (arc / 64 - .5)
-      const radius = range * (.67 + .11 * j + .045 * random())
-      const x = radius * Math.sin(angle)
-      const uphill = Math.abs(i - flank - arc) * step
-      const s = course.length + valley.apron + radius * Math.cos(angle) - uphill
+      // Long transverse spurs, returning up each side outside the valley.
+      const u = (i - flank) / 48 - 2
+      const fold = Math.sin(i * .14 + layer * 4) + .5 * Math.sin(i * .39 + layer)
+      const radius = range * (.84 + .052 * j + .065 * fold + .022 * random())
+      const x = radius * T.MathUtils.clamp(u, -1, 1)
+      const s = course.length + radius - range * Math.max(0, Math.abs(u) - 1)
       const crest = 1 - Math.abs(j - 3) / 3
-      const wave = Math.sin(i * .31 + layer * 5) + .55 * Math.cos(i * .73 + layer)
-      const relief = height * (1.08 + .42 * wave + random() * .32)
-      const y = floor - 2 + crest * (relief + Math.max(0, uphill - valley.apron) * (-floor / course.length) * .82)
-      const forest = j > 0 && j <= 3 && Math.sin(i * .54 + j * .8 + layer) + random() > 1
-      color.setHex(forest ? 0x255b69 : 0x95bcdb)
-        .lerp(shadowBlue, (1 - crest) * valley.shadowTint)
-        .multiplyScalar(.66 + .29 * crest + .37 * random()).lerp(haze, mist)
+      const relief = height * (.66 + .2 * fold + .13 * random())
+      const y = floor - 2 + crest * relief
+      const forest = j > 0 && j <= 3 && Math.sin(i * .37 + j * .6 + layer) + random() > .4
+      color.setHex(forest ? 0x103952 : 0x4776a2)
+        .multiplyScalar(.56 + .7 * random()).lerp(haze, mist + .16 * (1 - crest))
       if (forest && i) groves.push(j * columns + i)
       return [x, y, -s, 0, 0, color.r, color.g, color.b]
     })
@@ -197,8 +237,8 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
       color.fromBufferAttribute(geometry.getAttribute('color'), i)
       along.fromBufferAttribute(vertices, i - 1)
       down.fromBufferAttribute(vertices, i - columns)
-      for (let k = 0; k < 9; k++) {
-        const h = (10 + random() * 11) * (1 + layer * .28)
+      for (let k = 0; k < 3; k++) {
+        const h = (9 + random() * 10) * (1 + layer * .18)
         tree.fromBufferAttribute(vertices, i).lerp(along, random() * .65).lerp(down, random() * .45)
         stamp('woods', color.getHex(), tree.x, tree.y + h * .43, -tree.z, h / 6, h, h / 6)
       }
@@ -208,10 +248,10 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     distant.add(ridge)
   })
   for (let i = 0; i < 550; i++) {
-    const x = (random() - .5) * 660
-    const s = channel(x) + (random() < .5 ? -1 : 1) * (valley.bank * 1.4 + random() * 32)
+    const x = (random() - .5) * 1900
+    const s = channel(x) + (random() < .5 ? -1 : 1) * (width(x) + 6 + random() * 49)
     const h = 5 + random() * 11
-    stamp('woods', 0x527f91, x, floor + h / 2, s, h / 5, h, h / 5)
+    stamp('woods', 0x164761, x, floor + h / 2, s, h / 4, h, h / 4)
   }
   function crown(shape: 'forest' | 'cone', x: number, y: number, s: number, r: number, lower: number, upper: number) {
     stamp(shape, lower, x, y + 2 * r, s, r, 2.6 * r, r)
@@ -250,11 +290,12 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     crown('cone', x, y, s, r, 0x155061, 0x26736d)
   }
   for (const side of [-1, 1]) {
-    for (let s = -12; s < course.length + valley.apron; s += m.markerSpacing) {
+    for (let s = -m.markerSpacing; s < course.length + valley.apron; s += m.markerSpacing) {
       const x = course.center(s) + side * course.halfWidth
       const y = course.height(s, x)
-      stamp('box', navy, x, y + .58, s, .11, 1.16, .11)
-      stamp('box', 0xff5626, x, y + 1.15, s, .19, .42, .19)
+      const h = m.markerHeight, w = m.markerWidth
+      stamp('box', navy, x, y + h * .35, s, w, h * .7, w)
+      stamp('box', 0xff5618, x, y + h * .85, s, w * 1.7, h * .3, w * 1.7)
     }
   }
   const vertical = new T.Vector3(0, 1, 0)
@@ -288,6 +329,12 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
       stamp('wood', 0x522719, x, y + (height - r) / 2, s, r, height + r, r)
       stamp('wood', 0xda9650, x, y + height, s, .9 * r, .03, .9 * r)
     }
+  }
+  for (const p of course.features) {
+    if (p.kind !== 'drop') continue
+    const lip = patch(course, p.x, p.s - p.length / 2, p.width, m.lipStripe, new T.MeshBasicMaterial({ color: 0x1676bb }))
+    lip.name = 'drop'
+    slope.add(lip)
   }
   const ice = new T.MeshBasicMaterial({ color: 0x80daff, map: textures?.ice ?? null, polygonOffset: true, polygonOffsetFactor: -1 })
   for (const p of course.ice) {
