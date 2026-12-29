@@ -223,15 +223,18 @@ export const EFFECTS = {
   },
 }
 
-// GUESS speed ratios to class approach speed, strength as a fraction of radial distance.
+// GUESS speed ratios to class approach speed, strength as a fraction of the distance to the skier.
+// Screen distances are in half-heights of the view.
 export const BLUR = {
-  start: .7, full: 1.1, strength: .055,
+  start: .7, full: 1.1, strength: .07, near: .32, // extra distance, so streaks show beside the skier
+  reach: .8, // distance where streaks stop growing
   fade: .4, stop: .26, // seconds for a full change
-  look: 20, response: 8, // metres along velocity, focus damping in 1/s
+  look: 45, response: 8, // metres of clearer path along velocity, damping in 1/s
+  body: .03, ring: .3, // fully sharp gap around the skier, fade to full blur
+  path: .1, pathFade: .28, pathKeep: .3, // half width, soft edge, blur left on the path
   behind: 4, // metres uphill to protect passing rivals
-  clear: .54, feather: .18, // fractions of the screen half-extent
-  margin: .45, // extra silhouette padding in projected skier heights
-  flag: 1.3, arrow: 5, // metres beyond each post and above the snow
+  feather: .16, margin: .3, // extra silhouette padding in projected skier heights
+  flag: 1.4, arrow: 5, // metres either side of each post and above the snow
 }
 
 // GUESS turn speed in rad/s, keyboard step and initial angles in radians.

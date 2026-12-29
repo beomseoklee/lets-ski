@@ -114,46 +114,55 @@ it('renders directly during countdown, pause, reduced motion, finish and results
   view.dispose()
 })
 
-it('tracks projected velocity smoothly and protects the player, close rival and next flags', () => {
+it('centres on the skier, clears the way ahead smoothly and protects a close rival and both flags', () => {
   const { race, state, draw, view } = setup()
   draw()
   const [[scene, camera], [mesh]] = renderer.render.mock.calls as [[T.Scene, T.Camera], [T.Mesh<T.BufferGeometry, T.ShaderMaterial>]]
   scene.updateMatrixWorld()
   const uniforms = mesh.material.uniforms
-  const focus: T.Vector2 = uniforms.focus!.value
+  const focus: T.Vector2 = uniforms.focus!.value, path: T.Vector2 = uniforms.aim!.value
   const player = scene.getObjectByName('skier-0')!
+  const centred = () => {
+    scene.updateMatrixWorld()
+    const { x, y } = player.position.clone().add(new T.Vector3(0, 1, 0)).project(camera)
+    expect(focus.x).toBeCloseTo(x, 1)
+    expect(focus.y).toBeCloseTo(y, 1)
+  }
+  centred()
   const aim = new T.Vector3(state.vx, state.vy, -state.vs).setLength(BLUR.look).add(player.position).project(camera)
-  expect(focus.x).toBeCloseTo(aim.x, 3)
-  expect(focus.y).toBeCloseTo(aim.y, 3)
+  expect(path.x).toBeCloseTo(aim.x, 3)
+  expect(path.y).toBeCloseTo(aim.y, 3)
   const boxes: T.Vector4[] = uniforms.boxes!.value
   expect(uniforms.count!.value).toBe(3)
   function inside(i: number, point: T.Vector3) {
-    const box = boxes[i]!
+    const box: T.Vector4 = i < 0 ? uniforms.body!.value : boxes[i]!
     const { x, y } = point.project(camera)
     expect(x >= box.x && x <= box.z && y >= box.y && y <= box.w).toBe(true)
   }
-  inside(0, player.position.clone())
-  inside(1, scene.getObjectByName('skier-1')!.position.clone())
+  inside(-1, player.position.clone())
+  inside(0, scene.getObjectByName('skier-1')!.position.clone())
   const gate = race.course.gates[0]!
-  for (const x of [gate.x - gate.width / 2, gate.x + gate.width / 2])
-    inside(2, new T.Vector3(x, race.course.height(gate.s, x) + 4, -gate.s))
-  const before = focus.x
+  for (const [i, x] of [gate.x - gate.width / 2, gate.x + gate.width / 2].entries())
+    inside(i + 1, new T.Vector3(x, race.course.height(gate.s, x) + 4, -gate.s))
+  const before = path.x
   state.vx *= -1
   draw(STEP)
-  expect(focus.x).toBeLessThan(before)
-  const during = focus.x
+  expect(path.x).toBeLessThan(before)
+  const during = path.x
   draw(1)
-  expect(focus.x).toBeLessThan(during)
+  expect(path.x).toBeLessThan(during)
   state.x += 4
   state.edge = 1
   draw(STEP)
   scene.updateMatrixWorld()
   expect(Math.abs(player.position.clone().project(camera).x)).toBeGreaterThan(.1)
+  // No lag as the skier crosses the screen.
+  centred()
   player.traverse(child => {
     if (!(child instanceof T.Mesh)) return
     const vertices = child.geometry.getAttribute('position')
     for (let i = 0; i < vertices.count; i++)
-      inside(0, new T.Vector3().fromBufferAttribute(vertices, i).applyMatrix4(child.matrixWorld))
+      inside(-1, new T.Vector3().fromBufferAttribute(vertices, i).applyMatrix4(child.matrixWorld))
   })
   view.dispose()
 })

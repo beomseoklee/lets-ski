@@ -17,7 +17,7 @@ Everyone pushes off down a steep ramp at "Go!". Contact is gentle for the first 
 
 - Steer with **← / →** or **A / D**. Release early to allow for slide.
 - Hold **↑** or **W** to tuck on straights for a clear gain in speed. Release to turn harder and recover stamina. Turning costs a little speed.
-- At high speed, the edges of the view blur. Turn on reduced motion in your system settings to keep them sharp.
+- At high speed, the view blurs around your skier. You, the other skiers, the next flags and the snow ahead stay clearer. Turn on reduced motion in your system settings to keep everything sharp.
 - Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
 - Press **M** to mute or unmute race sounds.
 - **Distance left** follows the bends and slope of the course centreline. **Height left** is the vertical drop to the finish. Both are in metres.
