@@ -65,7 +65,10 @@ export function createHud(race: Race) {
     }
     const text = paused ? 'Paused · P or Esc to resume' : current.countdown > 0 ? String(Math.ceil(current.countdown))
       : player.elapsed < until ? message : player.elapsed < .7 ? 'Go!' : ''
-    if (notice.textContent !== text) notice.textContent = text
+    if (notice.textContent !== text) {
+      notice.textContent = text
+      notice.classList.toggle('race-countdown', !paused && current.countdown > 0)
+    }
   }
   return { viewport, step, update }
 }

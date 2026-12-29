@@ -21,17 +21,31 @@ it('exchanges momentum along the normal with exact symmetry and independent seed
   }
 })
 
-it('distinguishes a brush, a rear impact and skiers moving apart', () => {
+it('distinguishes a brush, a nudge, a rear impact and skiers moving apart', () => {
   const passing = { ...a, vs: 27, vx: .2 }
   const brush = resolveContact(passing, b, { a: 0, b: 0 })
   expect(brush.closing).toBe(.2)
   expect(brush.a.outcome).toBe('none')
   expect(brush.b.outcome).toBe('none')
+  const nudge = resolveContact({ ...a, vx: 1.5 }, { ...b, strength: a.strength }, roll)
+  expect(nudge.a.chance).toBeLessThan(.25)
+  expect(nudge.a.outcome).toBe('wobble')
+  expect(nudge.b.outcome).toBe('wobble')
   const rear = resolveContact(passing, { ...b, x: 0, s: .8 }, roll)
   expect(rear.closing).toBe(13)
-  expect(rear.a.chance).toBeGreaterThan(.95)
+  expect(rear.a.chance).toBeCloseTo(.898)
   expect(rear.a.outcome).toBe('fall')
   expect(resolveContact({ ...a, vx: -2 }, b, roll).a).toMatchObject({ vx: 0, vs: 0, outcome: 'none' })
+})
+
+it('reduces fall risk linearly with balance for the same crossing hit', () => {
+  const hit = (balance: number) => resolveContact({ ...a, balance }, b, roll).a
+  const low = hit(.1), mid = hit(.6), high = hit(.9)
+  expect(mid.impact).toBe(low.impact)
+  expect(high.impact).toBe(low.impact)
+  expect(low.chance - mid.chance).toBeGreaterThan(.25)
+  expect(mid.chance - high.chance).toBeGreaterThan(.15)
+  expect((low.chance - mid.chance) / .5).toBeCloseTo((mid.chance - high.chance) / .3)
 })
 
 it('increases risk smoothly with received impulse and reduces it with balance and strength', () => {

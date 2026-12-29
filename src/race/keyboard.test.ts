@@ -10,21 +10,25 @@ const profile = (n: number) => getControlProfile({ speed: n, turning: n, balance
 
 function stats() {
   return { contacts: 0, startContacts: 0, wobble: 0, skier: 0, hits: 0, brush: 0, obstacle: 0, landing: 0,
-    startFalls: 0, finishes: 0, seconds: 0, falls: 0 }
+    startFalls: 0, finishes: 0, seconds: 0, falls: 0, passes: 0, playerSkierFalls: 0 }
 }
 
 function measure(before: Race, after: Race, ai: ReturnType<typeof stats>) {
-  if (after.racers[0]!.state.elapsed <= CONTACT.grace && after.racers[0]!.state.falls)
+  const previous = before.racers[0]!.state
+  const player = after.racers[0]!.state
+  if (player.elapsed <= CONTACT.grace && player.falls)
     throw Error('Player fell during the start')
+  if (player.falls > previous.falls && player.fall?.source === 'skier') ai.playerSkierFalls++
   for (const key of after.contacts) {
     if (before.contacts.includes(key)) continue
     const sides = key < after.racers.length ? 1 : 2
     ai.contacts += sides
-    if (after.racers[0]!.state.elapsed <= CONTACT.grace) ai.startContacts += sides
+    if (player.elapsed <= CONTACT.grace) ai.startContacts += sides
   }
   for (let i = 1; i < after.racers.length; i++) {
     const a = before.racers[i]!.state, b = after.racers[i]!.state
     if (a === b) continue
+    if (player.elapsed > CONTACT.grace && previous.s < a.s && player.s > b.s) ai.passes++
     if (b.finishTime !== null) {
       ai.finishes++
       ai.seconds += b.finishTime
@@ -40,6 +44,23 @@ function measure(before: Race, after: Race, ai: ReturnType<typeof stats>) {
       if (b.elapsed <= CONTACT.grace) ai.startFalls++
     }
   }
+}
+
+// Give the first skier we'll catch in the next second two metres of room.
+function passOffset(race: Race) {
+  const player = race.racers[0]!.state
+  let soonest = 1
+  let shift = 0
+  for (const { state: other } of race.racers) {
+    if (other.s <= player.s || other.vs >= player.vs || other.protection || other.finishTime !== null) continue
+    const time = (other.s - player.s) / (player.vs - other.vs)
+    if (time > soonest) continue
+    const offset = player.x - other.x + (player.vx - other.vx) * time
+    if (Math.abs(offset) >= 1.5) continue
+    soonest = time
+    shift = offset < 0 ? -2 : 2
+  }
+  return shift
 }
 
 // Watch the next flags, estimate the turn already in progress, and react to what was
@@ -61,13 +82,14 @@ function run(race: Race, ability: number, ai?: ReturnType<typeof stats>, steerKe
       const distance = gate ? gate.s - state.s : course.length - state.s
       const ahead = Math.max(distance, state.vs * .62, 6)
       const exit = gate && next ? (next.x - gate.x) / (next.s - gate.s) : 0
+      const shift = ai ? passOffset(race) : 0
       const target = gate ? gate.x + aim[state.nextGate]! + exit * (ahead - distance) : course.center(course.length)
       const rate = turnRate(h, state.speed)
       const drift = rate * (state.edge / h.edgeResponse + (pending[0]!.steer + pending[1]!.steer) * .09)
-      const error = Math.atan2(target - state.x - state.vx * .25 + random() - .5, ahead - state.vs * .25) - state.heading - drift
+      const error = Math.atan2(target + shift - state.x - state.vx * .25 + random() - .5, ahead - state.vs * .25) - state.heading - drift
       const steer = Math.abs(error) > rate * .07 ? Math.sign(error) : 0
       const brake = state.vs > 25 && distance < state.vs && Math.abs(Math.atan(exit) - state.heading) > rate * .9
-      const tuck = !brake && Math.abs(error) < .12 && state.stamina > (input.tuck ? 20 : 45)
+      const tuck = !shift && !brake && Math.abs(error) < .12 && state.stamina > (input.tuck ? 20 : 45)
       pending.push({ steer, tuck, brake })
       input = pending.shift()!
     }
@@ -93,8 +115,9 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   const [lowAbility, highAbility] = CLASSES[level].ability
   const ability = (lowAbility + highAbility) / 2
   const ai = stats()
+  const trainedAI = stats()
   let falls = 0, trainedFalls = 0
-  const count = 40
+  const count = 100
   const totals = new Map<number, { misses: number, crashes: number, time: number }>()
   const idle = { crashes: 0, misses: 0 }
   let places = 0
@@ -107,7 +130,7 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
     if (level === 'beginner') {
       const trained = createRace({ skierClass: level, seed, playerName: 'Ada', playerProfile: profile(90) })
       trained.phase = 'racing'
-      trainedFalls += run(trained, 90, stats()).falls
+      trainedFalls += run(trained, 90, trainedAI).falls
     }
     for (const n of new Set([10, 60, 90, ability])) {
       const result = run(race, n, n === ability ? ai : undefined)
@@ -128,20 +151,26 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   }
   const controlled = totals.get(ability)!
   const starts = count * OPPONENTS
+  const { passes, playerSkierFalls, ...opponents } = ai
   results[level] = {
-    ...Object.fromEntries(Object.entries(ai).map(([key, value]) => [key, +(value / starts).toFixed(3)])),
-    podium: podiums / count, playerFalls: falls / count,
+    ...Object.fromEntries(Object.entries(opponents).map(([key, value]) => [key, +(value / starts).toFixed(3)])),
+    podium: podiums / count, playerFalls: falls / count, passes: passes / count,
+    skierFallsPerPass: +(playerSkierFalls / passes).toFixed(3), time: +(controlled.time / count).toFixed(2),
   }
   expect(ai.finishes).toBe(starts)
   expect(ai.startFalls).toBe(0)
   expect(ai.startContacts / starts).toBeLessThan(.5)
-  expect(ai.falls / starts).toBeGreaterThanOrEqual(.5)
-  expect(ai.falls / starts).toBeLessThanOrEqual(1)
+  expect(ai.falls / starts).toBeGreaterThanOrEqual(.1)
+  expect(ai.falls / starts).toBeLessThanOrEqual(.6)
+  expect(ai.skier).toBeGreaterThan(0)
+  expect(ai.hits).toBeGreaterThan(0)
+  expect(podiums / count).toBeGreaterThanOrEqual(.25)
   if (level === 'advanced' || level === 'expert' || level === 'master') {
     expect(controlled.misses / count).toBeLessThan(.75)
     expect(places / count).toBeLessThan(5)
-    expect(podiums / count).toBeGreaterThanOrEqual(.3)
     expect(podiums / count).toBeLessThanOrEqual(.5)
+  } else {
+    expect(podiums / count).toBeLessThanOrEqual(level === 'beginner' ? .45 : .6)
   }
   expect(controlled.misses).toBeLessThan(idle.misses * .6)
   expect(controlled.crashes).toBeLessThan(idle.crashes * .6)
@@ -155,13 +184,19 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   }
   if (level === 'beginner') {
     results[level]!.trainedFalls = trainedFalls / count
-    expect(falls / count).toBeGreaterThanOrEqual(.75)
-    expect(falls / count).toBeLessThanOrEqual(1.25)
+    results[level]!.trainedPasses = trainedAI.passes / count
+    results[level]!.trainedSkierFallsPerPass = +(trainedAI.playerSkierFalls / trainedAI.passes).toFixed(3)
+    expect(falls / count).toBeGreaterThanOrEqual(.15)
+    expect(falls / count).toBeLessThanOrEqual(.8)
     expect(trainedFalls / count).toBeLessThanOrEqual(.2)
-    expect(podiums / count).toBeGreaterThanOrEqual(.25)
-    expect(podiums / count).toBeLessThanOrEqual(.4)
+    expect(trainedAI.finishes).toBe(starts)
+    expect(trainedAI.startFalls).toBe(0)
+    expect(trainedAI.passes).toBeGreaterThan(0)
+    expect(passes).toBeGreaterThan(0)
+    expect(trainedFalls / trainedAI.passes).toBeLessThan(falls / passes)
+    expect(trainedAI.playerSkierFalls / trainedAI.passes).toBeLessThan(playerSkierFalls / passes)
     expect(low.misses / count).toBeLessThan(2)
     expect(places / count).toBeGreaterThan(3)
     expect(places / count).toBeLessThan(6)
-  } else expect(podiums / count).toBeGreaterThanOrEqual(.25)
+  }
 }, 30000)

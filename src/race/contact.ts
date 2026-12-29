@@ -83,7 +83,7 @@ export function impactRoll(seed: number, tick: number, id: number, other: number
 
 export function fallChance(side: Pick<Side, 'balance' | 'strength'>, impact: number, { light, hard }: typeof c.skier) {
   const t = Math.max(0, Math.min(1, (impact - light) / (hard - light)))
-  return t * t * (3 - 2 * t) * (1 - c.balanceSave * side.balance ** 2 - c.strengthSave * side.strength)
+  return t * t * (3 - 2 * t) * (1 - c.balanceSave * side.balance - c.strengthSave * side.strength)
 }
 
 export function resolveContact(a: Side, b: Side, roll: { a: number, b: number }) {

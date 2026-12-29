@@ -12,9 +12,9 @@ export function createDriver(level: SkierClass, course: Course, seed: number): D
   const random = createRng(seed)
   const { skill, error, hesitation } = CLASSES[level]
   const targets = course.gates.map(() => {
-    const late = random() < d.lapse * (1 - skill)
+    const late = random() < Math.max(d.minLapse, d.lapse * (1 - skill))
     const offset = (2 * random() - 1) * error
-    return { error: late ? Math.sign(offset) * d.wide * error : offset, delay: (late ? 1 : random()) * hesitation }
+    return { error: late ? Math.sign(offset) * d.wide * error : offset, delay: late ? d.late : random() * hesitation }
   })
   return { skill, targets, reaction: Math.round((d.decision + random() * hesitation / 3) / STEP) }
 }

@@ -5,19 +5,21 @@ A single-player, offline ski game for the browser. Create up to five skiers, tra
 New skiers start with $0, starter gear and three free practice sessions.
 Use **Train** to improve speed, turning, balance, stamina or strength.
 Finish a race in **Compete** to refill free practice and earn prize money.
-Even at $10 per finish, fifteen races pay for your first coaching session.
+Even at $10 per finish, fifteen races pay for your first $150 coaching session.
 
 ## How to race
 
-Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear orange and a gold helmet. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
+Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear red and a navy helmet. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
 
 Ski between the flags marked with yellow arrows. Missing a gate immediately cuts your speed to 40%. Ice reduces grip. A glancing hit can make you wobble, and a hard collision or landing can knock you down.
 
-Contact is gentle for the first three seconds. After that, give other skiers room to turn and steer around anyone who has fallen. Strength helps you hold your line. Balance helps you stay upright, and both help you get up faster. After a fall, you slide, stop and get up automatically. While faded, you can pass through other skiers for two seconds. Trees, rocks, stumps and logs still block you.
+Contact is gentle for the first three seconds. After that, give other skiers room to turn and steer around anyone who has fallen. After a fall, you slide, stop and get up automatically. While faded, you can pass through other skiers for two seconds. Trees, rocks, stumps and logs still block you.
 
 - Steer with **← / →** or **A / D**. Release early to allow for slide.
 - Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.
 - Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
+- Press **M** to mute or unmute race sounds.
+- Train **strength** to get pushed less in collisions and **balance** to stay upright. Both help you get up faster.
 - Finish in the top three to unlock the next class. Results save automatically. A four-minute timeout counts as a DNF and earns no money or XP. Leaving before the race ends discards the run.
 
 ## First-time setup

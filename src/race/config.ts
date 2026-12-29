@@ -106,7 +106,7 @@ export const MOTION = {
   brakeBase: 8, brakeBonus: 5,
   airTurn: .16, landingLoss: .018, softLanding: 1.5, // steering fraction, loss per m/s, threshold m/s
   stumble: 1.2, hitSpeed: .32, // fraction of speed retained on impact
-  push: .5, // additional separation from obstacle in metres
+  push: .65, // additional separation from obstacle in metres
   stamina: 100, regen: 3, fatigueThreshold: 15, fatigueLoss: .28, // regen in points/s, loss at zero stamina
   snowDrag: .58, returnRate: 3, inset: .65, // deep snow drag and edge spring
 }
@@ -115,8 +115,8 @@ export const MOTION = {
 export const CONTACT = {
   radius: .45, release: .12, vertical: 1.4, grace: 3, gentle: .35,
   restitution: .25, // fraction of closing speed restored
-  skier: { light: .32, hard: 1.45 }, obstacle: { light: 3, hard: 12 }, landing: { light: 6, hard: 11 },
-  balanceSave: .59, strengthSave: .06, // reductions in fall probability
+  skier: { light: .4, hard: 2.2 }, obstacle: { light: 3, hard: 12 }, landing: { light: 6, hard: 11 },
+  balanceSave: .9, strengthSave: .06, // reductions in fall probability
   shake: .38, tumble: .7, recovery: 2.6, balanceGain: .95, strengthGain: .15, rise: .55,
   friction: 3, // slide damping in 1/s
   protection: 2, rejoin: 12, // sight distance on recovery in m
@@ -125,11 +125,12 @@ export const CONTACT = {
 // GUESS lookahead in seconds, distances in metres, angles in radians.
 export const DRIVER = {
   lookTime: .69, minLook: 9, margin: 1.65, aimTime: .19,
-  entry: .65, brakeAhead: 1, minBrake: 14, // turn time, braking horizon, minimum speed in m/s
+  entry: .72, brakeAhead: .9, minBrake: 14, // turn time, braking horizon, minimum speed in m/s
   horizon: 1.6, minSight: 4, room: .65, // seconds, metres, metres
   passTime: 1.1, passRoom: .8, assertive: .18, // seconds, metres, metres
   wander: 5.5, // uncorrected mid-turn drift per second of delay, in aim errors
-  decision: .1, lapse: .055, wide: 1.55, // decision seconds, lapse probability at zero skill, error multiplier
+  decision: .1, lapse: .055, minLapse: .015, // decision seconds, per-gate lapse probability at zero skill and floor
+  late: .55, wide: 1.55, // delay in seconds and aim error multiplier on a lapse
   reserve: 20, resume: 45, // stamina points to stop and restart tucking
   tuckSteer: .45, // release tuck for sharper turns
 }
