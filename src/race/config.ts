@@ -153,6 +153,25 @@ export const VIEW = {
   skyDistance: 3000, far: 6500, skyHeight: .42, treeLine: .045, // last two relative to distance
 }
 
+// GUESS figure dimensions and pose offsets in metres, angles in radians.
+export const FIGURE = {
+  hip: .105, shoulder: .21, shoulderHeight: .47, neck: .54, ankle: .14,
+  thigh: .425, shin: .415, upperArm: .31, forearm: .315, pole: 1.16,
+  stand: .967, glide: .83, tuck: .64, prone: .18,
+  setback: .14, tuckBack: .275, brakeBack: .23, lean: .37, hipDrop: .05,
+  glidePitch: .4, tuckPitch: 1.36, airPitch: .72, counter: .24,
+  wedge: .24, spread: .13, brakeRoll: .22, push: .24, sideRoll: .85,
+  glideSpeed: 4, edgeSpeed: 15, // m/s to reach full stance
+  kneeDrive: .42, headLift: .76, // fractions of edge and forward pitch
+  glideHand: [.205, -.35, -.335], tuckHand: [-.137, -.055, -.35], airHand: [.55, -.075, -.12],
+  proneHand: [.72, .66, -.096], proneAnkle: [.29, -.81, -.04], plantHand: [.33, .08, -.44],
+  plant: [.04, .24, .4, .84], // fractions of the rise spent reaching, planting and releasing
+  skiEdge: .066, skiReach: 1, knee: .09, glove: .075, basket: .05,
+  polePitch: .99, tuckPolePitch: 1.51, poleYaw: .09, tuckPoleYaw: .46,
+  swing: 1.65, windmill: 10, // amplitude in radians, rate in rad/s
+  bump: .2, stumble: .2, // metres per m/s of vertical speed change, seconds
+} as const
+
 // GUESS cosmetic distances in metres, speeds in m/s, times in seconds.
 export const EFFECTS = {
   tracks: { player: 120, rival: 50, spacing: .6, skiOffset: .19, width: .105, lift: .035 },

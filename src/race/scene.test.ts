@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { MOUNTAIN, TERRAIN, VIEW } from './config'
+import { FIGURE, MOUNTAIN, TERRAIN, VIEW } from './config'
 import { generateCourse } from './course'
-import { landscape, skier } from './models'
+import { landscape } from './models'
+import { skier } from './skier-model'
 import { createRace, stepRace } from './race'
 import { createScene } from './scene'
 
@@ -31,14 +32,21 @@ function fullArt() {
 
 it('gives the player a red jacket and navy helmet and keeps rivals clear of both reds', () => {
   function colours(id: number) {
-    const parts = skier(id).body.children.filter((part): part is T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> =>
-      part instanceof T.Mesh)
-    // The torso and helmet are the largest box and rounded part respectively.
-    const volume = ({ scale }: T.Mesh) => scale.x * scale.y * scale.z
-    parts.sort((a, b) => volume(b) - volume(a))
-    const jacket = parts.find(part => part.geometry instanceof T.BoxGeometry)!
-    const helmet = parts.find(part => part.geometry instanceof T.IcosahedronGeometry)!
-    return { jacket: jacket.material.color, helmet: helmet.material.color }
+    const { root, body } = skier(id)
+    const shader = { uniforms: {}, vertexShader: T.ShaderLib.standard.vertexShader } as T.WebGLProgramParametersWithUniforms
+    body.material.onBeforeCompile(shader, {} as T.WebGLRenderer)
+    const palette: T.Color[] = shader.uniforms.kit!.value
+    expect(shader.vertexShader).toContain('vColor.rgb = kit[')
+    function colour(name: string) {
+      const mesh = root.getObjectByName(name) as T.Mesh
+      const colors = mesh.geometry.getAttribute('color')
+      for (let i = 0; i < colors.count; i++) {
+        const red = colors.getX(i)
+        if (red < 0) return palette[-red - 1]!
+      }
+      throw new Error('Missing suit colour on ' + name)
+    }
+    return { jacket: colour('torso'), helmet: colour('helmet'), trousers: colour('thigh'), skis: colour('ski') }
   }
   function distance(a: T.Color, b: T.Color) {
     const x = a.clone().convertLinearToSRGB()
@@ -49,8 +57,14 @@ it('gives the player a red jacket and navy helmet and keeps rivals clear of both
   const player = colours(0)
   expect(distance(player.jacket, new T.Color(0xf0201a))).toBeLessThan(.1)
   expect(distance(player.helmet, new T.Color(0x1f2f5e))).toBeLessThan(.1)
+  expect(player.trousers.getHex()).toBe(0x1f2f5e)
+  expect(player.skis.getHex()).toBe(0xf0201a)
+  const rivals = [0x0958d4, 0x388646, 0xf2b90c, 0x7135be, 0x07889c, 0x80542e, 0xce318e]
   for (let id = 1; id < 8; id++) {
-    const { jacket } = colours(id)
+    const { jacket, helmet, trousers } = colours(id)
+    expect(jacket.getHex()).toBe(rivals[id - 1])
+    expect(helmet.getHex()).toBe(jacket.getHex())
+    expect(trousers.getHex()).toBe(jacket.getHex())
     expect(distance(jacket, player.jacket)).toBeGreaterThan(.4)
     expect(distance(jacket, new T.Color(0xed180e))).toBeGreaterThan(.4)
   }
@@ -224,11 +238,22 @@ it('projects positive steering to screen right and disposes the actual scene gra
   expect(camera.position.y).toBeGreaterThan(0)
   const disposed = vi.fn()
   let resources = 0
+  const shared = new Set<T.Material | T.BufferGeometry>()
+  for (const { id } of race.racers) {
+    scene.getObjectByName('skier-' + id)!.traverse(object => {
+      if (object instanceof T.Mesh) {
+        shared.add(object.geometry)
+        shared.add(object.material)
+      }
+    })
+    shared.add((scene.getObjectByName('shadow-' + id) as T.Mesh).geometry)
+  }
   scene.traverse(object => {
     if (!(object instanceof T.Mesh)) return
     object.geometry.addEventListener('dispose', disposed)
     object.material.addEventListener('dispose', disposed)
-    resources += 2
+    if (!shared.has(object.geometry)) resources++
+    if (!shared.has(object.material)) resources++
     if (object instanceof T.InstancedMesh) {
       object.addEventListener('dispose', disposed)
       resources++
@@ -237,7 +262,7 @@ it('projects positive steering to screen right and disposes the actual scene gra
   view.dispose()
   expect(disposeMap).not.toHaveBeenCalled()
   expect(resources).toBeGreaterThan(0)
-  expect(disposed).toHaveBeenCalledTimes(resources)
+  expect(disposed).toHaveBeenCalledTimes(resources + shared.size)
   expect(release).toHaveBeenCalledOnce()
   expect(lose).toHaveBeenCalledOnce()
   expect(host.childElementCount).toBe(0)
@@ -293,7 +318,7 @@ it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible
   race.racers[3]!.state.s = player.s - 10
   const scene = check(false)
   const body = scene.getObjectByName('skier-1')!.getObjectByName('torso')!
-  const material = (body.children.find(child => child instanceof T.Mesh) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>).material
+  const material = (body as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>).material
   const wobble = body.rotation.z
   expect(wobble).not.toBe(0)
   expect(material.transparent).toBe(true)
@@ -383,9 +408,9 @@ it('tumbles around the hips, lies prone and pushes up without rolling the chase 
     return scene.getObjectByName('hips')!
   }
   expect(draw(.35).rotation.x).toBeLessThan(-Math.PI)
-  expect(draw(1).position.y).toBeCloseTo(VIEW.prone)
+  expect(draw(1).position.y).toBeCloseTo(FIGURE.prone)
   expect(Math.cos(draw(1).rotation.x)).toBeCloseTo(0)
-  expect(draw(1.8).position.y).toBeGreaterThan(VIEW.prone)
+  expect(draw(1.8).position.y).toBeGreaterThan(FIGURE.prone)
   state.fall = null
   state.protection = 2
   view.draw(race, race, 1, 1 / 60)
