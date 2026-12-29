@@ -2,7 +2,9 @@ import * as T from 'three'
 import type { RaceTextures } from './art'
 import { OPPONENTS, START_SPACING, VIEW as v } from './config'
 import { createEffects } from './effects'
-import { landscape, skier } from './models'
+import { landscape } from './models'
+import type { GearLook } from './gear-look'
+import { skier } from './skier-model'
 import type { Race } from './types'
 
 export interface RaceScene {
@@ -12,7 +14,7 @@ export interface RaceScene {
   dispose(): void
 }
 
-export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures): RaceScene {
+export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures, look?: GearLook): RaceScene {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const scene = new T.Scene()
   function dispose() {
@@ -41,7 +43,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     camera.rotation.order = 'YXZ'
     let boost = 0
     const models = race.racers.map(({ id }) => {
-      const model = skier(id)
+      const model = skier(id, look)
       model.shadow.name = 'shadow-' + id
       model.root.name = 'skier-' + id
       scene.add(model.root, model.shadow)
@@ -82,13 +84,10 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     function draw(previous: Race, current: Race, alpha: number, dt: number) {
       const player = models[0]!.root.position
       for (let i = 0; i < models.length; i++) {
-        const { root, body, shadow, crouch, pose } = models[i]!
+        const { root, shadow, pose } = models[i]!
         const a = previous.racers[i]!.state
         const b = current.racers[i]!.state
-        const edge = lerp(a.edge, b.edge, alpha)
-        const tuck = lerp(+a.tucking, +b.tucking, alpha)
         root.visible = shadow.visible = b.finishTime === null && !b.dnf
-        const shake = Math.min(1, lerp(a.stumble, b.stumble, alpha) * 5)
         const s = lerp(a.s, b.s, alpha)
         const x = lerp(a.x, b.x, alpha)
         const heading = lerp(a.heading, b.heading, alpha)
@@ -104,14 +103,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
         right.crossVectors(normal, back).normalize()
         normal.crossVectors(back, right)
         root.quaternion.setFromRotationMatrix(basis.makeBasis(right, normal, back))
-        const wobble = reducedMotion?.matches ? 0 : v.wobble * Math.max(shake, b.missSlow) * Math.sin(b.elapsed * v.flail)
-        const lean = edge * Math.min(v.lean, b.speed / v.fast)
-        body.rotation.z = wobble - lean - right.y
-        body.rotation.x = -Math.atan(grade) * .75 - .23 - tuck * .84 - (air ? .42 : 0)
-        const flex = air ? v.airCrouch : Math.min(v.bumpCrouch, Math.abs(a.vy - b.vy) * .2)
-        crouch(damp(body.position.y, .78 - tuck * .13 - shake * .24 - flex, v.flex, dt))
-        const fall = b.fall && { ...b.fall, time: lerp(a.fall?.time ?? 0, b.fall.time, alpha) }
-        pose(fall, wobble, !!reducedMotion?.matches)
+        pose(a, b, alpha, dt, !!reducedMotion?.matches)
       }
       const state = current.racers[0]!.state
       markGate(state.nextGate)

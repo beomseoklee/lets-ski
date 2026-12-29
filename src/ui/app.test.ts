@@ -96,6 +96,8 @@ it('preserves scroll when a purchase removes the button and starts navigation at
   vi.stubGlobal('scrollY', 720)
   const focus = vi.spyOn(HTMLElement.prototype, 'focus')
   buy.click()
+  expect(root.querySelector('skier-view')?.getAttribute('aria-label')).toContain('Sport skis')
+  expect(root.querySelector('.fitting strong')?.textContent).toBe('Wearing Sport skis')
   expect(document.activeElement).toBe(root.querySelector('h2'))
   expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
   expect(window.scrollTo).toHaveBeenLastCalledWith(0, 720)
@@ -202,7 +204,7 @@ it('refreshes only the active identity while compete stays mounted', () => {
   expect(window.scrollTo).not.toHaveBeenCalled()
 })
 
-it('keeps one subscription across navigation and removes it on unmount', () => {
+it('keeps only the app and connected preview subscribed and removes both on unmount', () => {
   const subscribe = store.subscribe
   const unsubscribe = vi.fn()
   const spy = vi.spyOn(store, 'subscribe').mockImplementation(listener => {
@@ -213,12 +215,12 @@ it('keeps one subscription across navigation and removes it on unmount', () => {
   create('Ada')
   for (let i = 0; i < 5; i++) {
     control('nav-compete').click()
+    expect(unsubscribe).toHaveBeenCalledTimes(i + 1)
     control('nav-home').click()
+    expect(spy).toHaveBeenCalledTimes(i + 3)
   }
-  expect(spy).toHaveBeenCalledTimes(1)
-  expect(unsubscribe).not.toHaveBeenCalled()
   unmount()
-  expect(unsubscribe).toHaveBeenCalledTimes(1)
+  expect(unsubscribe).toHaveBeenCalledTimes(7)
 })
 
 function checkArt(selector: string, path: string, width: number, height: number) {

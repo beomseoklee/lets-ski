@@ -1,5 +1,6 @@
 import { ABILITIES, EQUIPMENT, EQUIPMENT_SLOTS, MAX_ABILITY, SKIER_CLASSES,
   getBaseAbilities, getEffectiveAbilities, getEquipmentBonuses, getFreeSessionsLeft, getLevelProgress } from '../skier'
+import { skierView } from './skier-view'
 import type { ScreenContext } from './context'
 import { artImage, button, el, formatAbility } from './dom'
 
@@ -11,7 +12,8 @@ const effects = {
   strength: 'Hold your line when skiers collide.',
 }
 
-export function renderHome({ skier, go }: ScreenContext): HTMLElement {
+export function renderHome(ctx: ScreenContext): HTMLElement {
+  const { skier, go } = ctx
   const { level, currentXp, neededXp } = getLevelProgress(skier)
   const progress = el('div', { class: 'panel progress' }, el('h3', { text: 'Level ' + level }),
     neededXp ? `${currentXp} / ${neededXp} XP to level ${level + 1}` : 'Maximum level')
@@ -63,6 +65,6 @@ export function renderHome({ skier, go }: ScreenContext): HTMLElement {
   return el('section', {}, el('h2', { text: 'Home', attrs: { tabindex: '-1' } }),
     starting ? el('p', { text: hint }) : '', actions,
     el('div', { class: 'profile' },
-      artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }), progress),
+      skierView(ctx).element, progress),
     el('div', { class: 'grid' }, abilities, el('div', { class: 'panel' }, el('h3', { text: 'Worn gear' }), worn)))
 }

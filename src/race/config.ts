@@ -160,6 +160,26 @@ export const VIEW = {
   skyDistance: 3000, far: 6500, skyHeight: .42, treeLine: .405, // height/radius and horizon texture coordinate
 }
 
+// GUESS figure dimensions and pose offsets in metres, angles in radians.
+export const FIGURE = {
+  hip: .098, shoulder: .203, shoulderHeight: .426, neck: .553, ankle: .14,
+  thigh: .425, shin: .415, upperArm: .31, forearm: .315, pole: 1.16,
+  stand: .967, glide: .83, tuck: .64, prone: .18,
+  setback: .14, tuckBack: .275, brakeBack: .23, lean: .37, hipDrop: .05,
+  glidePitch: .4, tuckPitch: 1.36, airPitch: .72, counter: .24,
+  wedge: .24, spread: .13, brakeRoll: .22, push: .24, sideRoll: .85,
+  glideSpeed: 4, edgeSpeed: 15, // m/s to reach full stance
+  kneeDrive: .42, headLift: .76, // fractions of edge and forward pitch
+  standHand: [.12, -.535, -.21], glideHand: [.205, -.35, -.335], tuckHand: [-.135, -.195, -.47], airHand: [.55, -.075, -.12],
+  proneHand: [.72, .66, -.096], proneAnkle: [.29, -.81, -.04], plantHand: [.33, .08, -.44],
+  plant: [.04, .24, .4, .84], // fractions of the rise spent reaching, planting and releasing
+  skiEdge: .066, skiReach: 1, knee: .09, glove: .075, basket: .05,
+  markerRadius: .73, markerWidth: .14, markerOpacity: .84, // metres, metres, fraction
+  polePitch: .99, tuckPolePitch: 1.51, poleYaw: .09, tuckPoleYaw: .46,
+  swing: 1.65, windmill: 10, // amplitude in radians, rate in rad/s
+  bump: .2, stumble: .2, // metres per m/s of vertical speed change, seconds
+} as const
+
 // GUESS cosmetic distances in metres, speeds in m/s, times in seconds.
 export const EFFECTS = {
   tracks: { player: 120, rival: 50, spacing: .6, skiOffset: .19, width: .105, lift: .035 },
@@ -188,4 +208,16 @@ export const EFFECTS = {
     miss: { hz: 185, end: 95, duration: .34, gain: .16 }, tick: { hz: 1280, end: 920, duration: .085, gain: .1 },
     thump: { hz: 106, end: 42, duration: .31, gain: .29 },
   },
+}
+
+// GUESS turn speed in rad/s, keyboard step and initial angles in radians.
+// Framing in metres (target height, vertical span, camera lift).
+export const SHOWCASE = {
+  speed: .36, step: Math.PI / 6,
+  full:   { height: .78, span: 2.33, pitch: 1.12, angle: .55 },
+  helmet: { height: 1.56, span: .59, pitch: .84, angle: 1.02 },
+  suit:   { height: .96, span: 1.64, pitch: .44, angle: .32 },
+  boots:  { height: .22, span: .79, pitch: 1.27, angle: .8 },
+  poles:  { height: .52, span: 1.54, pitch: .55, angle: .36 },
+  skis:   { height: .08, span: 2.18, pitch: 8, angle: .29 },
 }

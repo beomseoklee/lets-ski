@@ -9,7 +9,7 @@ Even at $10 per finish, fifteen races pay for your first $150 coaching session.
 
 ## How to race
 
-Open **Compete** in a WebGL 2 browser and pick an unlocked class. You wear red and a navy helmet. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
+Open **Compete** in a WebGL 2 browser and pick an unlocked class. Try on gear in **Buy** to see how it changes your skier, and look for the orange ring under you on the slope. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. Finish order decides your place.
 
 Ski between the flags marked with yellow arrows. Missing a gate immediately cuts your speed to 40%. Ice reduces grip, and moguls and ruts can throw you off balance. Blue stripes mark drops. Slow down before the lip to stay on the snow or take it fast to catch air. A glancing hit can make you wobble, and a hard collision or landing can knock you down.
 
@@ -19,6 +19,7 @@ Contact is gentle for the first three seconds. After that, give other skiers roo
 - Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.
 - Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
 - Press **M** to mute or unmute race sounds.
+- **Distance left** follows the bends and slope of the course centreline. **Height left** is the vertical drop to the finish. Both are in metres.
 - Train **strength** to get pushed less in collisions and **balance** to stay upright. Both help you get up faster.
 - Finish in the top three to unlock the next class. Results save automatically. A four-minute timeout counts as a DNF and earns no money or XP. Leaving before the race ends discards the run.
 

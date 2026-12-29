@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, SKIER_CLASSES } from '../skier'
+import { buyEquipment, equip, createSkierStore, SKIER_CLASSES } from '../skier'
 import { renderCompete } from '../ui/compete'
 import * as artModule from './art'
 import * as mountModule from './mount'
@@ -259,15 +259,17 @@ it('calls out the lost speed only while recovering and keeps the field labelled'
   const { start, scene, host } = setup()
   start()
   const race = scene.draw.mock.lastCall![1] as Race
-  const descent = host.querySelector('.race-descent')!
   const drop = Math.round(-race.course.height(race.course.length, race.course.center(race.course.length)))
-  expect(descent.textContent).toMatch(new RegExp('° ↘ ' + drop + ' m$'))
+  expect(host.querySelector('[aria-label="Height left"]')?.textContent).toBe(drop + ' m')
+  const { ds } = race.course.surface(0, race.racers[0]!.state.x)
+  expect(host.querySelector('[aria-label="Slope"]')?.textContent).toBe(Math.round(Math.atan(-ds) * 180 / Math.PI) + '°')
   const gate = race.course.gates[0]!
   race.phase = 'racing'
   race.countdown = 0
   Object.assign(race.racers[0]!.state, { s: gate.s - .01, x: gate.x + gate.width, vs: 15, speed: 15 })
   tick(2)
   expect(host.textContent).toContain('Missed gate! You lost speed')
+  expect(host.querySelector('[aria-label="Gates passed / missed"]')?.textContent).toBe('0 / 1')
   expect(host.querySelector('.race-miss .race-speed')).toBeTruthy()
   expect([...host.querySelectorAll('.race-track i')].map(dot => dot.getAttribute('title')))
     .toEqual(race.racers.map(r => r.name))
@@ -296,4 +298,17 @@ it('retains short collision and obstacle notices across skipped draw ticks', () 
   check({ falls: 1, fall: { source: 'skier', time: 0, duration: 2 } }, 'Collision! You fell')
   const obstacle = { s: 1, x: 0, radius: 1, kind: 'rock', solid: true, hardness: 1, height: 2 } as const
   check({ impact: { obstacle, speed: 12, angle: 0 } }, 'You hit a rock')
+})
+
+it('uses the gear saved at the start for the entire race', () => {
+  const { host, options, scene, skier } = setup()
+  const { store } = options
+  expect(store.update(skier.id, s => buyEquipment({ ...s, money: 400 }, 'suit-2')).ok).toBe(true)
+  const factory = vi.fn(() => scene)
+  const stop = mountModule.mountRace(host, options, factory)
+  expect(store.update(skier.id, s => equip(s, 'suit-1')).ok).toBe(true)
+  tick(4)
+  expect(factory).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), options.art.textures,
+    expect.objectContaining({ suit: expect.objectContaining({ id: 'suit-2' }) }))
+  stop()
 })

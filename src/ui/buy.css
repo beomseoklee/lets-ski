@@ -55,3 +55,46 @@
   place-items: center;
   color: var(--good);
 }
+
+.shop-layout, .buy-actions {
+  display: grid;
+  gap: 1rem;
+}
+.buy-actions {
+  gap: .5rem;
+  grid-template-columns: 1fr 1fr;
+}
+.buy-actions .btn { padding-inline: .25rem }
+.fitting {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  text-align: center;
+  padding: .75rem;
+  align-self: start;
+  z-index: 1;
+}
+.fitting strong { display: block }
+.fitting button { margin-top: .35rem; padding: .45rem .75rem }
+.catalog { min-width: 0 }
+.catalog section:first-child h3 { margin-top: 0 }
+@media (min-width: 375px) {
+  .fitting { position: sticky; top: .5rem }
+  :root:has(.shop) [role=status]:not(:empty) { position: static }
+}
+@media (min-width: 48rem) {
+  .shop-layout { grid-template-columns: minmax(14rem, 31%) 1fr }
+  .fitting skier-view { max-height: 65vh; aspect-ratio: .85 }
+}
+@media (min-width: 375px) and (max-width: 47.99rem) {
+  .fitting {
+    flex-direction: row;
+    align-items: center;
+    padding: .5rem;
+    top: 0;
+    gap: 1rem;
+  }
+  .fitting skier-view { width: clamp(5.5rem, 18vh, 8rem); flex: none }
+  .fitting > div { flex: 1 }
+  :root:has(.shop) { scroll-padding-top: 10rem }
+}
