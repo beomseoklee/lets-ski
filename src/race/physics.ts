@@ -26,6 +26,17 @@ function wind(speed: number, h: Handling) {
   return m.dragGrowth * Math.max(0, speed - m.dragOnset - m.dragScale * h.maxSpeed) ** 2
 }
 
+function resistance(v: number, h: Handling, power: number, downhill: number, tuck: boolean) {
+  const air = tuck ? Math.min(v / (1 + h.tuckGain), Math.max(0, v - m.tuckDraft)) : v
+  const base = reference * (air / (h.maxSpeed * power)) ** 2 + m.glide * (tuck ? m.tuckGlide : 1)
+  const drag = base + wind(air, h)
+  if (!tuck) return drag + Math.min(m.releaseLimit, m.release * Math.max(0, base - downhill))
+
+  // Available downhill force fades at terminal speed. Key presses never reset it.
+  const drive = downhill - drag
+  return drag - Math.max(0, Math.min(m.tuckAcceleration - drive, drive * m.tuckDrive))
+}
+
 function glide(r: RacerState, h: Handling, course: Course, power: number, brake: boolean, dt: number) {
   const { ds, dx, y } = course.surface(r.s, r.x)
   const offset = r.x - course.center(r.s)
@@ -50,9 +61,12 @@ function glide(r: RacerState, h: Handling, course: Course, power: number, brake:
   r.vy = ds * r.vs + dx * r.vx
   // Balanced skiers redirect more of the slip into a carve.
   const after = Math.sqrt(r.vs ** 2 + r.vx ** 2 + r.vy ** 2)
-  const v = after + h.stability * (before - after)
-  const drag = reference * (v / (h.maxSpeed * power * (r.tucking ? 1 + h.tuckGain : 1))) ** 2
-  const loss = drag + wind(v, h) + m.glide + (brake ? h.brakePower : 0) + (depth > 0 ? m.snowDrag * v : 0)
+  const carve = icy ? 0 : m.carve * Math.abs(r.edge)
+  const v = before - (1 - carve) * (1 - h.stability) * (before - after)
+  const downhill = -ds * Math.sqrt(m.gravity * gravity)
+  const drag = resistance(v, h, power, downhill, r.tucking)
+  const edge = (m.edgeDrag - m.edgeSave * h.balance) * Math.abs(r.edge) * v * s * s
+  const loss = drag + edge + (brake ? h.brakePower : 0) + (depth > 0 ? m.snowDrag * v : 0)
   const speed = after ? Math.max(0, v - dt * loss) : 0
   if (after) slow(r, speed / after)
   r.s += r.vs * dt

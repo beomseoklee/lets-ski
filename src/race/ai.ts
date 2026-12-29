@@ -126,6 +126,7 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
   const turn = gate ? Math.abs(Math.atan2(after.x - gate.x, after.s - gate.s) - heading) : 0
   const brake = vs > d.minBrake && (queue || blocked || Math.abs(angle) * vs > rate * ahead ||
     distance < vs * d.brakeAhead && turn > rate * d.entry)
-  const tuck = !queue && !passing && !brake && Math.abs(steer) < d.tuckSteer && state.stamina > (state.tucking ? d.reserve : d.resume)
+  const tuck = !queue && !passing && !brake && Math.abs(steer) < d.tuckSteer && Math.abs(state.edge) < d.tuckEdge
+    && state.stamina > (state.tucking ? d.reserve : d.resume)
   return { steer, tuck, brake }
 }

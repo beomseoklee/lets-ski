@@ -17,6 +17,7 @@ Contact is gentle for the first three seconds. After that, give other skiers roo
 
 - Steer with **← / →** or **A / D**. Release early to allow for slide.
 - Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.
+- At high speed, the edges of the view blur. Turn on reduced motion in your system settings to keep them sharp.
 - Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
 - Press **M** to mute or unmute race sounds.
 - **Distance left** follows the bends and slope of the course centreline. **Height left** is the vertical drop to the finish. Both are in metres.

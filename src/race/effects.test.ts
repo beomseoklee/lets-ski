@@ -51,16 +51,15 @@ it('reuses fixed buffers through a long eight-skier descent, including row and t
     current = stepRace(previous, { steer: 0, brake: false, tuck: false })
     effects.step(previous, current, false)
     const player = current.racers[0]!.state
-    if (i % 10 === 0) effects.draw(camera.set(player.x, player.y + 4, 7 - player.s), player, false)
+    if (i % 10 === 0) effects.draw(camera.set(player.x, player.y + 4, 7 - player.s), false)
   }
   expect(current.racers[0]!.state.s).toBeGreaterThan(1000)
-  expect(scene.children).toHaveLength(5)
+  expect(scene.children.map(child => child.name)).toEqual(['tracks', 'spray', 'detail', 'snowfall'])
   scene.children.forEach((child, i) => expect(data(child.name).array).toBe(buffers[i]))
   expect(detail.instanceMatrix.array).toBe(transforms)
   expect(detail.count).toBe(e.detail.rows * e.detail.perRow)
   expect(data('spray').count).toBe(e.spray.count)
   expect(data('snowfall').count).toBe(e.flakes.master)
-  expect(data('streaks').count).toBe(2 * e.streak.count)
   const tracks = data('tracks')
   const slots = (length: number) => Math.ceil(length / e.tracks.spacing)
   expect(tracks.count).toBe(8 * (slots(120) + 7 * slots(50)))
@@ -120,23 +119,19 @@ it('scales with skid, edge and speed, bursts once per event and fades under grav
   expect(visible()).toBe(0)
 })
 
-it('freezes on redraw without ticks and switches weather and speed cues live', () => {
-  const { race, data, effects, mesh, move } = setup()
+it('freezes on redraw without ticks and switches weather live', () => {
+  const { data, effects, mesh, move } = setup()
   const camera = new T.Vector3(0, 4, 7)
-  const draw = (reduced: boolean) => effects.draw(camera, race.racers[0]!.state, reduced)
   expect(setup('beginner').data('snowfall').count).toBeLessThan(data('snowfall').count)
-  draw(false)
-  expect(mesh('streaks').visible).toBe(false)
   move({ s: 1, speed: 35, vs: 35 }, true)
-  draw(false)
-  const names = ['snowfall', 'streaks', 'tracks', 'spray']
+  effects.draw(camera, false)
+  const names = ['snowfall', 'tracks', 'spray']
   const snapshot = names.map(name => data(name).array.slice())
-  draw(false)
+  effects.draw(camera, false)
   names.forEach((name, i) => expect(data(name).array).toEqual(snapshot[i]))
   for (const reduced of [true, false]) {
-    draw(reduced)
+    effects.draw(camera, reduced)
     expect(mesh('snowfall').visible).toBe(!reduced)
-    expect(mesh('streaks').visible).toBe(!reduced)
     expect(mesh('tracks').visible).toBe(true)
     expect(mesh('spray').visible).toBe(true)
   }
@@ -161,14 +156,14 @@ it('drops extra FOV and roll on a preference change and frees every effect resou
   expect(camera.rotation.z).toBe(0)
   expect(scene.getObjectByName('snowfall')!.visible).toBe(false)
   const disposed = vi.fn()
-  for (const name of ['tracks', 'spray', 'snowfall', 'streaks', 'detail']) {
+  for (const name of ['tracks', 'spray', 'snowfall', 'detail']) {
     const obj = scene.getObjectByName(name) as T.InstancedMesh<T.BufferGeometry, T.Material>
     obj.geometry.addEventListener('dispose', disposed)
     obj.material.addEventListener('dispose', disposed)
     if (obj.isInstancedMesh) obj.addEventListener('dispose', disposed)
   }
   view.dispose()
-  expect(disposed).toHaveBeenCalledTimes(11)
+  expect(disposed).toHaveBeenCalledTimes(9)
 })
 
 it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on %s', skierClass => {

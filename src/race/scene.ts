@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { RaceTextures } from './art'
+import { createBlur } from './blur'
 import { OPPONENTS, START_SPACING, VIEW as v } from './config'
 import { createEffects } from './effects'
 import { landscape } from './models'
@@ -10,14 +11,17 @@ import type { Race } from './types'
 export interface RaceScene {
   step?(previous: Race, current: Race, brake: boolean): void
   resize(): void
-  draw(previous: Race, current: Race, alpha: number, dt: number): void
+  draw(previous: Race, current: Race, alpha: number, dt: number, paused?: boolean): void
   dispose(): void
 }
 
 export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures, look?: GearLook): RaceScene {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(undefined, 1, .1, v.far)
+  const blur = createBlur(renderer, scene, camera)
   function dispose() {
+    blur.dispose()
     scene.traverse(object => {
       if (!(object instanceof T.Mesh || object instanceof T.Points || object instanceof T.Line)) return
       if (object instanceof T.InstancedMesh) object.dispose()
@@ -37,7 +41,6 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     const { markGate, horizon, drawDistance } = landscape(scene, race.course, textures)
     const effects = createEffects(scene, race)
     const { course } = race
-    const camera = new T.PerspectiveCamera(undefined, 1, .1, v.far)
     scene.add(camera)
     camera.position.x = race.racers[0]!.state.x
     camera.rotation.order = 'YXZ'
@@ -81,7 +84,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     const face = new T.Vector3(0, 0, 1)
     const { damp, degToRad, smoothstep } = T.MathUtils
 
-    function draw(previous: Race, current: Race, alpha: number, dt: number) {
+    function draw(previous: Race, current: Race, alpha: number, dt: number, paused = false) {
       const player = models[0]!.root.position
       for (let i = 0; i < models.length; i++) {
         const { root, shadow, pose } = models[i]!
@@ -142,9 +145,9 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
         damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.viewResponse, dt)
       horizon.position.copy(pos)
       horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
-      effects.draw(pos, state, !!reducedMotion?.matches)
+      effects.draw(pos, !!reducedMotion?.matches)
       updateOverlap(current)
-      renderer.render(scene, camera)
+      blur.draw(current, models, projection, dt, paused || !!reducedMotion?.matches)
     }
     return { resize, draw, step: effects.step, dispose }
   } catch (error) {

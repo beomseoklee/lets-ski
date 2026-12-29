@@ -35,10 +35,11 @@ it.each(SKIER_CLASSES)('checks starter performance and upgrades on %s', level =>
     const player = racers[0]!
     const driver = createDriver('beginner', course, seed + 1000)
     const low = simulate(course, player.handling, driver, player.state).time
-    const high = simulate(course, handling(90), driver, player.state).time
+    const trainedHandling = handling(level === 'master' ? 95 : 90)
+    const high = simulate(course, trainedHandling, driver, player.state).time
     const field = racers.slice(1).map(r => simulate(course, r.handling, r.driver!, r.state))
     const place = (time: number) => 1 + field.filter(t => t.time < time).length
-    const trained = simulate(course, handling(90), createDriver(level, course, seed + 1000), player.state).time
+    const trained = simulate(course, trainedHandling, createDriver(level, course, seed + 1000), player.state).time
     const drop = -course.height(course.length, course.center(course.length))
     const pitch = Math.atan(drop / course.length) * 180 / Math.PI
     const base = createTerrain(level, seed)
