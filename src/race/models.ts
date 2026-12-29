@@ -345,22 +345,24 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   course.gates.forEach(({ x, s, width }, i) => {
     const color = i % 2 ? 0x0757ed : 0xed180e
     for (const side of [-1, 1]) {
-      const pole = x + side * width / 2
+      const pole = x + side * (width + m.gatePole) / 2
+      const flag = pole + side * m.flagWidth / 2
       const y = course.height(s, pole)
-      stamp('box', color, pole, y + 1.5, s, .15, 3, .15)
-      stamp('box', color, pole + side * .6, y + 2.42, s, 1.2, 1, .12)
-      stamp('box', snow, pole + side * .6, y + 2.23, s, 1.21, .16, .13)
+      stamp('box', color, pole, y + 1.5, s, m.gatePole, 3, m.gatePole)
+      stamp('box', color, flag, y + 2.42, s, m.flagWidth, 1, .12)
+      stamp('box', snow, flag, y + 2.23, s, m.flagWidth, .16, .13)
     }
   })
   const highlight = new T.Group()
+  highlight.name = 'gate-arrows'
   slope.add(highlight)
-  for (const side of [-1, 1]) {
+  for (let i = 0; i < 2; i++) {
     const arrow = new T.Mesh(new T.ConeGeometry(.65, 1.3, 4), new T.MeshBasicMaterial({ color: gold }))
     arrow.rotation.z = Math.PI
-    arrow.position.set(side * course.gates[0]!.width / 2, 4.1, 0)
     highlight.add(arrow)
   }
   const line = new T.Mesh(new T.BoxGeometry(1, .04, .3), new T.MeshBasicMaterial({ color: gold }))
+  line.name = 'gate-line'
   slope.add(line)
   function markGate(index: number) {
     const gate = course.gates[index]
@@ -369,7 +371,10 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     const { x, s, width } = gate
     const { y, dx, ds } = course.surface(s, x)
     highlight.position.set(x, y, -s)
-    for (const arrow of highlight.children) arrow.position.y = 4.1 + dx * arrow.position.x
+    highlight.children.forEach((arrow, i) => {
+      const edge = (i - .5) * width
+      arrow.position.set(edge, m.arrowHeight + dx * edge, 0)
+    })
     line.position.set(x, y + .04, -s)
     line.scale.x = width * Math.hypot(1, dx)
     line.rotation.set(Math.atan(ds), 0, Math.atan(dx), 'ZXY')

@@ -26,13 +26,13 @@ interface ClassConfig {
   reaction: number // seconds of clear sight
   ability: [number, number] // uniform range for each ability
   skill: number // fraction of predicted drift corrected
-  error: number // maximum aim error in metres
+  error: number // maximum aim error in metres before adjusting to the opening
   hesitation: number // maximum hesitation before a turn in seconds
   prizes: number[]
   xp: number[]
 }
 
-// GUESS prize amounts in dollars, from first through eighth.
+// GUESS gate widths and offsets in metres, prizes in dollars from first through eighth.
 export const CLASSES: Record<SkierClass, ClassConfig> = {
   beginner: {
     length: 680, slope: 17, steepest: 23, halfWidth: 19,
@@ -43,30 +43,30 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
   },
   intermediate: {
     length: 1100, slope: 20, steepest: 28, halfWidth: 17,
-    gateCount: 16, gateWidth: 8, gateOffset: 4.5,
+    gateCount: 16, gateWidth: 7.6, gateOffset: 4.5,
     density: 4.5, features: 6, clearance: 3, speed: 19, skateSpeed: 6, reaction: 2,
     ability: [25, 42], skill: .7, error: 3, hesitation: .38,
     prizes: [400, 260, 180, 120, 80, 50, 30, 20], xp: [75, 63, 54, 45, 38, 30, 23, 16],
   },
   advanced: {
     length: 1400, slope: 24, steepest: 33, halfWidth: 15,
-    gateCount: 20, gateWidth: 7.5, gateOffset: 5,
+    gateCount: 20, gateWidth: 6.3, gateOffset: 5,
     density: 6, features: 8, clearance: 2.7, speed: 23, skateSpeed: 8, reaction: 1.8,
     ability: [42, 61], skill: .82, error: 2.65, hesitation: .3,
     prizes: [750, 490, 340, 225, 150, 95, 55, 35], xp: [115, 98, 84, 70, 58, 47, 36, 25],
   },
   expert: {
     length: 1750, slope: 27, steepest: 36, halfWidth: 14,
-    gateCount: 21, gateWidth: 7, gateOffset: 4.6,
+    gateCount: 21, gateWidth: 5.2, gateOffset: 4.6,
     density: 7.5, features: 11, clearance: 2.45, speed: 27, skateSpeed: 11, reaction: 1.6,
     ability: [63, 79], skill: .96, error: 2.45, hesitation: .24,
     prizes: [1250, 810, 560, 375, 250, 155, 95, 60], xp: [165, 140, 120, 100, 83, 67, 51, 36],
   },
   master: {
     length: 2200, slope: 30, steepest: 38, halfWidth: 13,
-    gateCount: 25, gateWidth: 6.8, gateOffset: 4.8,
+    gateCount: 25, gateWidth: 4.3, gateOffset: 1.8,
     density: 9, features: 13, clearance: 2.2, speed: 30, skateSpeed: 15, reaction: 1.4,
-    ability: [80, 100], skill: 1, error: 2.15, hesitation: .22,
+    ability: [80, 98], skill: 1, error: 2.15, hesitation: .22,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
 }
@@ -82,6 +82,7 @@ export const TERRAIN = {
   minimum: .55, // fraction of mean grade retained through rough snow
   start: 60, clear: 40, // hazard-free start and finish
   approach: 2, landing: 42, sightHeight: 1.7, sightMargin: .12,
+  gateRun: 2 / 3, // seconds of smooth snow either side of a gate
   treeRadius: .26, crown: 5, // trunk radius, foliage/trunk ratio
   rockRadius: .92, stumpRadius: .43, stumpHeight: .95,
   logRadius: .36, logSpan: 5, logSkew: 2, // full across and downhill distances
@@ -131,6 +132,8 @@ export const DRIVER = {
   entry: .72, brakeAhead: .9, minBrake: 14, // turn time, braking horizon, minimum speed in m/s
   horizon: 1.6, minSight: 4, room: .65, // seconds, metres, metres
   passTime: 1.1, passRoom: .8, assertive: .18, // seconds, metres, metres
+  tightGate: 5.5, queueTime: .2, // opening in metres, seconds either side of the gate
+  poleRoom: .8, // metres inside each pole on a normal approach
   wander: 5.5, // uncorrected mid-turn drift per second of delay, in aim errors
   decision: .1, lapse: .055, minLapse: .015, // decision seconds, per-gate lapse probability at zero skill and floor
   late: .55, wide: 1.55, // delay in seconds and aim error multiplier on a lapse
@@ -144,6 +147,7 @@ export const MOUNTAIN = {
   ridge: 215, peakBase: 37, fog: .0031, sun: 3.2, sky: 1.65,
   draw: 520, treeSpacing: 6, markerSpacing: 8, grooming: 3, corduroy: .16, lipStripe: .45,
   markerHeight: 1.9, markerWidth: .16, shadowSoftness: .6,
+  gatePole: .15, flagWidth: 1.2, arrowHeight: 4.1,
   shadowReach: 3.6, shadowSkew: .38, // length/height and uphill drift per metre
 }
 

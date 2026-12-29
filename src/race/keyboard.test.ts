@@ -9,8 +9,8 @@ afterAll(() => console.table(results))
 const profile = (n: number) => getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n })
 
 function stats() {
-  return { contacts: 0, startContacts: 0, wobble: 0, skier: 0, hits: 0, brush: 0, obstacle: 0, landing: 0,
-    startFalls: 0, finishes: 0, seconds: 0, falls: 0, passes: 0, playerSkierFalls: 0 }
+  return { contacts: 0, startContacts: 0, gateContacts: 0, wobble: 0, skier: 0, hits: 0, brush: 0, obstacle: 0, landing: 0,
+    startFalls: 0, finishes: 0, seconds: 0, falls: 0, misses: 0, passes: 0, playerSkierFalls: 0 }
 }
 
 function measure(before: Race, after: Race, ai: ReturnType<typeof stats>) {
@@ -24,6 +24,9 @@ function measure(before: Race, after: Race, ai: ReturnType<typeof stats>) {
     const sides = key < after.racers.length ? 1 : 2
     ai.contacts += sides
     if (player.elapsed <= CONTACT.grace) ai.startContacts += sides
+    for (const id of [Math.floor(key / after.racers.length), key % after.racers.length]) {
+      if (id && after.course.gates.some(g => Math.abs(g.s - after.racers[id]!.state.s) < 1)) ai.gateContacts++
+    }
   }
   for (let i = 1; i < after.racers.length; i++) {
     const a = before.racers[i]!.state, b = after.racers[i]!.state
@@ -31,6 +34,7 @@ function measure(before: Race, after: Race, ai: ReturnType<typeof stats>) {
     if (player.elapsed > CONTACT.grace && previous.s < a.s && player.s > b.s) ai.passes++
     if (b.finishTime !== null) {
       ai.finishes++
+      ai.misses += b.missed
       ai.seconds += b.finishTime
     }
     if (b.impact) ai.hits++
@@ -154,12 +158,16 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   const { passes, playerSkierFalls, ...opponents } = ai
   results[level] = {
     ...Object.fromEntries(Object.entries(opponents).map(([key, value]) => [key, +(value / starts).toFixed(3)])),
-    ability, place: places / count, podium: podiums / count, playerFalls: falls / count, passes: passes / count,
+    ability, place: places / count, podium: podiums / count, playerFalls: falls / count,
+    playerMisses: controlled.misses / count, passes: passes / count,
     skierFallsPerPass: +(playerSkierFalls / passes).toFixed(3), time: +(controlled.time / count).toFixed(2),
   }
   expect(ai.finishes).toBe(starts)
+  expect(ai.misses / starts).toBeGreaterThanOrEqual(.2)
+  expect(ai.misses / starts).toBeLessThanOrEqual(.6)
   expect(ai.startFalls).toBe(0)
   expect(ai.startContacts / starts).toBeLessThan(.5)
+  expect(ai.gateContacts / starts).toBeLessThan(.5)
   expect(ai.falls / starts).toBeGreaterThanOrEqual(.1)
   expect(ai.falls / starts).toBeLessThanOrEqual(.6)
   expect(ai.skier).toBeGreaterThan(0)

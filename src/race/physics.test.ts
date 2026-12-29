@@ -15,6 +15,19 @@ const idle = { steer: 0, tuck: false, brake: false }
 const vs = h.maxSpeed * Math.cos(Math.PI / 10)
 const moving = { ...initialState(), speed: h.maxSpeed, vs, vy: course.height(vs) }
 
+it.each(SKIER_CLASSES)('judges the skier centre up to both inner pole faces on %s', level => {
+  const gate = { s: .1, x: 31, width: CLASSES[level].gateWidth }
+  const track = { ...course, gates: [gate] }
+  for (const side of [-1, 1]) {
+    const edge = gate.x + side * gate.width / 2
+    for (const offset of [-.01, 0, .01]) {
+      const next = stepRacer({ ...moving, x: edge + side * offset }, idle, h, track)
+      expect(next.nextGate).toBe(1)
+      expect(next.missed).toBe(offset > 0 ? 1 : 0)
+    }
+  }
+})
+
 it('checks intermediate x at every crossing once and interpolates the finish', () => {
   const gates = [{ s: .02, x: 0, width: .05 }, { s: .08, x: 1, width: .2 }]
   const start = { ...moving, vx: 10, speed: Math.hypot(moving.speed, 10) }

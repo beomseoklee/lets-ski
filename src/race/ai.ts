@@ -11,9 +11,9 @@ export const NAMES = ['Min', 'Liv', 'Arlo', 'Noor', 'Pia', 'Kai', 'Hugo', 'Ren',
 export function createDriver(level: SkierClass, course: Course, seed: number): Driver {
   const random = createRng(seed)
   const { skill, error, hesitation } = CLASSES[level]
-  const targets = course.gates.map(() => {
+  const targets = course.gates.map(gate => {
     const late = random() < Math.max(d.minLapse, d.lapse * (1 - skill))
-    const offset = (2 * random() - 1) * error
+    const offset = (2 * random() - 1) * Math.min(error, Math.max(0, gate.width / 2 - d.poleRoom))
     return { error: late ? Math.sign(offset) * d.wide * error : offset, delay: late ? d.late : random() * hesitation }
   })
   return { skill, targets, reaction: Math.round((d.decision + random() * hesitation / 3) / STEP) }
@@ -80,7 +80,7 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
     if (detour > 0 && detour < driver.skill * d.margin && gap > vs * d.entry)
       hazards.push({ gap, offset, width: p.width / 2 })
   }
-  let passing = false
+  let passing = false, queue = false
   const horizon = d.passTime * driver.skill
   const clearance = 2 * CONTACT.radius + d.passRoom * driver.skill - d.assertive * handling.strength
   for (const { state: other } of field) {
@@ -89,11 +89,16 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
     const closing = vs - other.vs
     if (closing <= 0 || gap > closing * horizon + CONTACT.radius) continue
     const time = Math.min(horizon, gap / closing)
-    const distance = Math.max(d.minSight, vs * time)
+    const catchUp = Math.max(d.minSight, vs * time)
     const offset = other.x + other.vx * time - x
-    const lateral = Math.abs(offset - direct * distance)
+    const lateral = Math.abs(offset - direct * catchUp)
+    // Hold the line if we'd catch a moving skier at the flags.
+    if (gate && gate.width <= d.tightGate && !other.fall && Math.abs(distance - vs * time) < vs * d.queueTime) {
+      if (lateral < clearance) queue = true
+      continue
+    }
     if (lateral < clearance) passing = true
-    if (lateral < 2 * clearance) hazards.push({ gap: distance, offset, width: clearance })
+    if (lateral < 2 * clearance) hazards.push({ gap: catchUp, offset, width: clearance })
   }
   let blocked = false
   const safe = (slope: number) => hazards.every(p => Math.abs(slope * p.gap - p.offset) >= p.width - 1e-6)
@@ -118,8 +123,8 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
   const angle = Math.atan2(aim - x - state.vx * lag, Math.max(1, ahead - vs * lag)) - heading - driver.skill * drift
   const steer = Math.max(-1, Math.min(1, angle / (rate * d.aimTime)))
   const turn = gate ? Math.abs(Math.atan2(after.x - gate.x, after.s - gate.s) - heading) : 0
-  const brake = vs > d.minBrake && (blocked || Math.abs(angle) * vs > rate * ahead ||
+  const brake = vs > d.minBrake && (queue || blocked || Math.abs(angle) * vs > rate * ahead ||
     distance < vs * d.brakeAhead && turn > rate * d.entry)
-  const tuck = !passing && !brake && Math.abs(steer) < d.tuckSteer && state.stamina > (state.tucking ? d.reserve : d.resume)
+  const tuck = !queue && !passing && !brake && Math.abs(steer) < d.tuckSteer && state.stamina > (state.tucking ? d.reserve : d.resume)
   return { steer, tuck, brake }
 }

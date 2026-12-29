@@ -186,7 +186,9 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
     const gate = course.gates[next.nextGate]!
     if (gate.s > next.s) break
     next.nextGate++
-    if (gate.s > state.s && Math.abs(xAt(gate.s) - gate.x) > gate.width / 2) {
+    if (gate.s <= state.s) continue
+    const x = xAt(gate.s)
+    if (x < gate.x - gate.width / 2 || x > gate.x + gate.width / 2) {
       next.missed++
       slow(next, MISS_SPEED)
       next.missSlow = MISS_SLOW

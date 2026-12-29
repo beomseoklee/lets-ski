@@ -186,3 +186,25 @@ it('plans a pass on the open side of a fallen skier and keeps moving', () => {
     expect(state.s).toBeGreaterThanOrEqual(20)
   }
 })
+
+it('leaves room at the poles and queues for a pass that would meet at a tight gate', () => {
+  const gate = { s: 60, x: 0, width: CLASSES.master.gateWidth }
+  const course = { ...generateCourse('master', 5), center: () => 0, obstacles: [], features: [],
+    gates: [gate], length: 100 }
+  const driver = createDriver('master', course, 42)
+  const narrow = Math.abs(driver.targets[0]!.error)
+  driver.reaction = 1
+  const h = handling(95)
+  const rival = createOpponents('master', course, 7)[0]!
+  const state = { ...initialState(), elapsed: 5, s: 45, vs: 25, speed: 25 }
+  Object.assign(rival.state, { s: 48, vs: 20, x: .2 })
+  driver.targets[0]!.error = 0
+  const decide = () => aiInput(state, h, course, driver, [rival])
+  expect(decide()).toEqual({ steer: 0, brake: true, tuck: false })
+  gate.s = 90
+  expect(decide().steer).toBeLessThan(0)
+  gate.s = 60
+  gate.width = CLASSES.beginner.gateWidth
+  expect(decide().steer).toBeLessThan(0)
+  expect(Math.abs(createDriver('master', course, 42).targets[0]!.error)).toBeGreaterThan(narrow)
+})

@@ -5,6 +5,17 @@ import { generateCourse, racingLine, startLanes } from './course'
 import { getHandling, turnRate } from './handling'
 import type { Course, Obstacle } from './types'
 
+it('narrows the opening by at least 14% at every promotion', () => {
+  let previous = Infinity
+  expect(CLASSES.beginner.gateWidth).toBeGreaterThanOrEqual(8.5)
+  for (const level of SKIER_CLASSES) {
+    const width = CLASSES[level].gateWidth
+    expect(width).toBeGreaterThan(0)
+    expect(width).toBeLessThanOrEqual(previous * .86)
+    previous = width
+  }
+})
+
 it('repeats the same layout and bends for a seed', () => {
   const { center, surface, height, elevation, ...layout } = generateCourse('advanced', 0)
   const { center: again, surface: surface2, height: height2, elevation: elevation2, ...repeat } = generateCourse('advanced', 0)
@@ -23,7 +34,7 @@ function distance(o: Obstacle, s: number, x: number) {
   return Math.hypot(s - o.s - u * (a?.s ?? 0), x - o.x - u * (a?.x ?? 0)) - o.radius
 }
 
-function visible(course: Course, o: Obstacle, span: number, lane = 0) {
+function visible(course: Course, o: Pick<Obstacle, 's' | 'x' | 'height'>, span: number, lane = 0) {
   const x = racingLine(course, o.s - span, lane)
   const eye = course.height(o.s - span, x) + t.sightHeight
   const target = course.height(o.s, o.x) + o.height / 2
@@ -48,11 +59,29 @@ it.each(SKIER_CLASSES)('keeps a turnable, visible corridor from all eight lanes 
     expect(obstacles.length).toBeGreaterThan(piste.length)
     expect(obstacles.every((o, i) => !i || o.s >= obstacles[i - 1]!.s)).toBe(true)
     const side = Math.sign(gates[0]!.x - center(gates[0]!.s))
+    const span = c.reaction * c.speed
     expect(gates.every((g, i) => {
       const offset = g.x - center(g.s)
       return Math.abs(racingLine(course, g.s) - g.x) < 1e-6 && offset * side * (-1) ** i > 0 &&
-        Math.abs(offset) + g.width / 2 < c.halfWidth && g.width / 2 > c.clearance + MOTION.skierRadius
+        Math.abs(offset) + g.width / 2 < c.halfWidth && g.width === c.gateWidth &&
+        g.s - (gates[i - 1]?.s ?? 0) >= span &&
+        features.every(p => p.kind === 'narrow' || Math.abs(g.s - p.s) - p.length / 2 >= c.speed * t.gateRun - 1e-6)
     })).toBe(true)
+    for (const g of gates) {
+      const approach = piste.filter(o => o.s >= g.s - span && o.s <= g.s)
+      for (const lane of g === gates[0] ? startLanes : [0]) {
+        const eye = racingLine(course, g.s - span, lane)
+        for (const side of [-1, 1]) {
+          const x = g.x + side * g.width / 2
+          if (!visible(course, { s: g.s, x, height: 3 }, span, lane)) throw Error('Hidden gate on seed ' + seed)
+          for (const o of approach) {
+            const ray = x + (eye - x) * (g.s - o.s) / span
+            const radius = o.kind === 'tree' ? o.radius * t.crown : o.radius + (o.axis?.x ?? 0)
+            if (Math.abs(ray - o.x) <= radius) throw Error('Obscured pole on seed ' + seed)
+          }
+        }
+      }
+    }
     const ends = (s: number, r: number) => s - r >= t.start && s + r <= length - t.clear
     expect(features.every(p => ends(p.s, p.length / 2))).toBe(true)
     const drops = features.filter(p => p.kind === 'drop')
@@ -60,14 +89,15 @@ it.each(SKIER_CLASSES)('keeps a turnable, visible corridor from all eight lanes 
       const r = o.radius + Math.abs(o.axis?.s ?? 0)
       return o.solid && o.height > 0 && o.hardness > 0 && ends(o.s, r)
         && drops.every(p => o.s + r < p.s - p.length / 2 - t.approach || o.s - r > p.s + p.length / 2 + t.landing)
-        && gates.every(g => Math.abs(o.s - g.s) > r || Math.abs(o.x - g.x) > g.width / 2 + o.radius + (o.axis?.x ?? 0))
+        && gates.every(g => Math.abs(o.s - g.s) > r + MOTION.skierRadius ||
+          Math.abs(o.x - g.x) > g.width / 2 + o.radius + (o.axis?.x ?? 0) + MOTION.skierRadius)
     })).toBe(true)
-    const span = c.reaction * c.speed
     expect(piste.every(o => visible(course, o, span) && visible(course, o, span / 2)
       && (o.s - span >= gates[0]!.s || startLanes.every(x => visible(course, o, span, x)))), 'sight at seed ' + seed).toBe(true)
     for (const p of features.filter(p => p.kind === 'narrow')) {
-      const sides = piste.filter(o => o.s === p.s).map(o => Math.sign(o.x - p.x))
-      expect(sides).toEqual([-1, 1])
+      const pair = piste.filter(o => o.s === p.s)
+      expect(pair.map(o => Math.sign(o.x - p.x))).toEqual([-1, 1])
+      expect(pair.every(o => Math.abs(o.x - p.x) - o.radius > p.width / 2 + MOTION.skierRadius)).toBe(true)
     }
     for (const lane of startLanes) {
       expect(racingLine(course, 0, lane)).toBe(lane)

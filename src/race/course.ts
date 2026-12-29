@@ -55,10 +55,11 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
       narrows++
       continue
     }
-    const s = t.start + (length - t.start - t.clear - t.landing) * (i + .4 + random() * .2) / c.features
+    const station = t.start + (length - t.start - t.clear - t.landing) * (i + .4 + random() * .2) / c.features
+    const start = Math.floor(station / spacing) * spacing
     if (kind === 'drop') {
       // Land before the next turn, leaving the flags on undisturbed snow.
-      const lip = Math.floor(s / spacing) * spacing + (spacing - t.dropLength) / 2
+      const lip = start + (spacing - t.dropLength) / 2
       const x = center(lip) + (random() * 2 - 1) * (halfWidth - t.dropWidth / 2)
       const mid = lip + t.dropLength / 2
       const height = terrain.reliefHeight(kind, mid, t.dropWidth, t.dropLength)
@@ -66,9 +67,11 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
       continue
     }
     const width = t.fieldWidth * (.5 + scale / 2)
+    const extent = t.fieldLength / 2
+    const buffer = extent + c.speed * t.gateRun
+    const s = Math.max(start + buffer, Math.min(station, start + spacing - buffer))
     // Keep a clean option alongside each feature, even across a bend.
     const sign = line(s) > center(s) ? -1 : 1
-    const extent = t.fieldLength / 2
     const height = terrain.reliefHeight(kind, s, width, 2 * extent)
     let edge = -Infinity
     for (const station of [s - extent, s, s + extent]) {
@@ -129,12 +132,24 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     const axis = { x: size * t.logSpan / 2, s: side() * size * t.logSkew / 2 }
     return { ...base, radius: t.logRadius, height: 2 * t.logRadius, axis }
   }
+  const span = c.speed * c.reaction
   function fits(o: Obstacle) {
     const { s, x, radius, axis, height } = o
     if (!open(s, radius + Math.abs(axis?.s ?? 0))) return false
     const gate = gates[Math.round(s / spacing) - 1]
-    if (gate && Math.abs(s - gate.s) <= radius + Math.abs(axis?.s ?? 0)
+    if (gate && Math.abs(s - gate.s) <= radius + Math.abs(axis?.s ?? 0) + MOTION.skierRadius
       && Math.abs(x - gate.x) <= gate.width / 2 + radius + (axis?.x ?? 0) + MOTION.skierRadius) return false
+    // Keep both flags in view, including through the pine crowns.
+    const next = gates[Math.floor(s / spacing)]
+    if (next && next.s - s <= span) {
+      const u = (next.s - s) / span
+      const cover = radius * (o.kind === 'tree' ? t.crown : 1) + (axis?.x ?? 0)
+      for (const sign of [-1, 1]) {
+        const edge = next.x + sign * next.width / 2
+        const sight = edge + (line(next.s - span, sign * startLanes[OPPONENTS]!) - edge) * u
+        if (Math.abs(x - sight) <= cover) return false
+      }
+    }
     const n = axis ? Math.ceil(Math.hypot(axis.s, axis.x) * 2) : 0
     for (let i = -n; i <= n; i++) {
       const a = axis ? s + i * axis.s / n : s, b = axis ? x + i * axis.x / n : x
@@ -142,7 +157,6 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     }
     if (obstacles.some(p => Math.abs(p.s - s) < p.radius + radius + Math.abs(p.axis?.s ?? 0) + Math.abs(axis?.s ?? 0)
       && Math.abs(p.x - x) < p.radius + radius + (p.axis?.x ?? 0) + (axis?.x ?? 0))) return false
-    const span = c.speed * c.reaction
     if (!visible(s, x, height, span) || !visible(s, x, height, span / 2)) return false
     return s - span >= spacing || startLanes.every(lane => visible(s, x, height, span, lane))
   }

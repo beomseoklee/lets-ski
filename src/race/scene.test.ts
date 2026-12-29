@@ -107,7 +107,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
   const textures = withArt ? fullArt() : undefined
   const course = generateCourse('master', 2)
   const scene = new T.Scene()
-  const { slope, horizon, drawDistance } = landscape(scene, course, textures)
+  const { slope, horizon, drawDistance, markGate } = landscape(scene, course, textures)
   scene.updateMatrixWorld()
 
   function batch(parent: T.Group, type: string, map: T.Texture | null = null) {
@@ -197,7 +197,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
     expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)
   }
 
-  const poles: { x: number, y: number, s: number, color: number }[] = []
+  const poles: { x: number, y: number, s: number, color: number, width: number, index: number }[] = []
   for (let i = 0; i < boxes.count; i++) {
     boxes.getMatrixAt(i, matrix)
     const size = new T.Vector3().setFromMatrixScale(matrix)
@@ -205,16 +205,35 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
     const { x, y, z } = new T.Vector3().setFromMatrixPosition(matrix)
     const color = new T.Color()
     boxes.getColorAt(i, color)
-    poles.push({ x, y, s: -z, color: color.getHex() })
+    poles.push({ x, y, s: -z, color: color.getHex(), width: size.x, index: i })
   }
   expect(poles).toHaveLength(2 * course.gates.length)
+  const line = slope.getObjectByName('gate-line')!
+  const arrows = slope.getObjectByName('gate-arrows')!
   course.gates.forEach(({ s, x, width }, i) => {
+    markGate(i)
     for (const side of [-1, 1]) {
-      const pole = poles.find(p => Math.abs(p.s - s) < .001 && Math.abs(p.x - (x + side * width / 2)) < .001)
-      expect(pole?.y).toBeCloseTo(course.height(s, pole!.x) + 1.5, 3)
-      expect(pole?.color).toBe(i % 2 ? 0x0757ed : 0xed180e)
+      const pole = poles.find(p => Math.abs(p.s - s) < .001 && Math.sign(p.x - x) === side)!
+      const edge = x + side * width / 2
+      expect(pole.x - side * pole.width / 2).toBeCloseTo(edge, 4)
+      expect(pole.y).toBeCloseTo(course.height(s, pole.x) + 1.5, 3)
+      expect(pole.color).toBe(i % 2 ? 0x0757ed : 0xed180e)
+      for (const part of [1, 2]) {
+        boxes.getMatrixAt(pole.index + part, matrix)
+        const inner = new T.Vector3(-side / 2, 0, 0).applyMatrix4(matrix)
+        expect((inner.x - edge) * side).toBeGreaterThan(0)
+      }
+      const end = line.localToWorld(new T.Vector3(side / 2, 0, 0))
+      expect(end.x).toBeCloseTo(edge)
+      expect(end.y).toBeCloseTo(course.height(s, edge) + .04)
+      expect(end.z).toBeCloseTo(-s)
+      const arrow = arrows.children[side < 0 ? 0 : 1]!.getWorldPosition(new T.Vector3())
+      expect(arrow.x).toBeCloseTo(edge)
+      expect(arrow.z).toBeCloseTo(-s)
     }
   })
+  markGate(course.gates.length)
+  expect(line.visible || arrows.visible).toBe(false)
 })
 
 it('projects positive steering to screen right and disposes the actual scene graph', () => {
@@ -505,7 +524,7 @@ it.each(SKIER_CLASSES)('looks down on the next 250 m and sees the next flags on 
       }
       const gate = course.gates.find(g => g.s > s) ?? { s: course.length, x: course.center(course.length), width: 0 }
       for (const side of [-1, 1]) {
-        const pole = gate.x + side * gate.width / 2
+        const pole = gate.x + side * (gate.width + MOUNTAIN.gatePole) / 2
         const y = course.height(gate.s, pole)
         point.set(pole, y, -gate.s).project(camera)
         if (Math.max(Math.abs(point.x), Math.abs(point.y)) >= 1) throw Error('Off screen at ' + s)
