@@ -118,7 +118,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
     }, { signal })
     element.addEventListener('pointermove', e => {
       if (drag === undefined) return
-      draw((drag - e.clientX) * Math.PI / element.clientWidth)
+      draw((e.clientX - drag) * Math.PI / element.clientWidth)
       drag = e.clientX
     }, { signal })
     element.addEventListener('lostpointercapture', () => { drag = undefined }, { signal })

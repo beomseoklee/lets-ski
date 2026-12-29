@@ -52,6 +52,7 @@ export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0]) {
     focus = slot
     angle = SHOWCASE[slot ?? 'full'].angle
   }
+  /** Turns by radians. A positive turn moves the side facing the viewer to the right. */
   function draw(turn: number) {
     const { height, span, pitch } = SHOWCASE[focus ?? 'full']
     const w = canvas.clientWidth, h = canvas.clientHeight

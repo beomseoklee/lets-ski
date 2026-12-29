@@ -66,3 +66,25 @@ it('stands the player and a rival side by side, both facing the camera at the sa
   for (const o of helmets) expect(new T.Vector3(0, 0, -1).applyQuaternion(o.getWorldQuaternion(new T.Quaternion())).z).toBeLessThan(-.7)
   view.dispose()
 })
+
+it('moves the side facing the viewer right on a positive turn and left on a negative one', () => {
+  const canvas = document.createElement('canvas')
+  Object.defineProperties(canvas, { clientWidth: { value: 200 }, clientHeight: { value: 300 } })
+  const view = createSkierRenderer(canvas)
+  view.wear({ helmet: 'helmet-1', skis: 'skis-1', boots: 'boots-1', poles: 'poles-1', suit: 'suit-1' })
+  view.draw(0)
+  const [scene, camera] = render.mock.lastCall!
+  scene.updateMatrixWorld(true)
+  camera.updateMatrixWorld(true)
+  const root = scene.getObjectByName('helmet')!.parent!
+  const near = root.worldToLocal(new T.Vector3(0, 1, -.3))
+  const across = (turn: number) => {
+    view.draw(turn)
+    scene.updateMatrixWorld(true)
+    return root.localToWorld(near.clone()).project(camera).x
+  }
+  expect(across(0)).toBeCloseTo(0)
+  expect(across(.4)).toBeGreaterThan(.05)
+  expect(across(-.8)).toBeLessThan(-.05)
+  view.dispose()
+})

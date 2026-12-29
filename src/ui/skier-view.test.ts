@@ -143,3 +143,34 @@ it('shows a lineup without spinning and hides it when 3D fails', async () => {
   view.element.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost'))
   expect(view.element.hidden).toBe(true)
 })
+
+it.each(['mouse', 'touch'])('turns with the %s, holds still while dragging and resumes on release', async pointerType => {
+  const { element } = setup()
+  await vi.dynamicImportSettled()
+  Object.defineProperty(element, 'clientWidth', { value: 200 })
+  element.setPointerCapture = vi.fn()
+  const { draw } = factory.mock.results[0]!.value
+  const send = (type: string, clientX = 0) => {
+    element.dispatchEvent(new PointerEvent(type, { clientX, pointerId: 1, pointerType, cancelable: true }))
+    return draw.mock.lastCall[0]
+  }
+  const tick = (now: number) => {
+    const [[id, frame]] = [...frames] as [[number, FrameRequestCallback]]
+    frames.delete(id)
+    frame(now)
+    return draw.mock.lastCall[0]
+  }
+  tick(0)
+  expect(tick(100)).toBeGreaterThan(0)
+  send('pointerdown', 100)
+  expect(element.setPointerCapture).toHaveBeenCalledWith(1)
+  // The renderer moves the near side right on a positive turn.
+  expect(send('pointermove', 150)).toBeCloseTo(Math.PI / 4)
+  expect(tick(200)).toBe(0)
+  expect(send('pointermove', 100)).toBeCloseTo(-Math.PI / 4)
+  send('lostpointercapture')
+  const calls = draw.mock.calls.length
+  send('pointermove', 180)
+  expect(draw).toHaveBeenCalledTimes(calls)
+  expect(tick(300)).toBeGreaterThan(0)
+})
