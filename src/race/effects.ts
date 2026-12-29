@@ -4,7 +4,7 @@ import { createRng } from './rng'
 import type { Course, Race, RacerState } from './types'
 
 const { lerp, smoothstep, euclideanModulo: wrap } = T.MathUtils
-const { tracks, spray, snow, streak, detail } = e
+const { tracks, spray, snow, detail } = e
 
 export function edgeLoad(r: RacerState, braking: boolean) {
   if (r.airborne || r.finishTime !== null) return 0
@@ -171,9 +171,6 @@ export function createEffects(scene: T.Scene, race: Race) {
   const snowfall = flakes(e.flakes[race.course.skierClass], snow.size)
   const random = createRng(~race.course.length)
   const seeds = Float32Array.from({ length: snowfall.points.count * 3 }, random)
-  const lines = positions(streak.count * 2)
-  const wind = new T.LineSegments(new T.BufferGeometry().setAttribute('position', lines),
-    new T.LineBasicMaterial({ transparent: true, depthWrite: false }))
   function add(name: string, object: T.Object3D) {
     object.name = name
     object.frustumCulled = false
@@ -183,7 +180,6 @@ export function createEffects(scene: T.Scene, race: Race) {
   add('spray', sprayPool.mesh)
   add('detail', details.mesh)
   add('snowfall', snowfall.mesh)
-  add('streaks', wind)
 
   let time = 0
   function step(previous: Race, current: Race, brake: boolean) {
@@ -199,10 +195,9 @@ export function createEffects(scene: T.Scene, race: Race) {
     details.move(current.racers[0]!.state.s)
   }
 
-  function draw(camera: T.Vector3, player: RacerState, reduced: boolean) {
+  function draw(camera: T.Vector3, reduced: boolean) {
     const { mesh, points, color } = snowfall
     mesh.visible = !reduced
-    wind.visible = !reduced && player.speed > streak.threshold
     if (reduced) return
     for (let i = 0; i < points.count; i++) {
       const x = wrap(seeds[i * 3]! * snow.width + time * snow.drift - camera.x, snow.width) - snow.width / 2
@@ -211,18 +206,8 @@ export function createEffects(scene: T.Scene, race: Race) {
       const fade = smoothstep(d, 1, 6) * (1 - smoothstep(d, snow.depth * .7, snow.depth))
       points.setXYZ(i, camera.x + x, camera.y + y, camera.z - d)
       color.setXYZW(i, .9, .97, 1, .75 * fade)
-      if (wind.visible && i < streak.count) {
-        const length = streak.length * fade / player.speed
-        const px = camera.x + x * .55, py = camera.y + y * .48, pz = camera.z - d * .5
-        lines.setXYZ(i * 2, px, py, pz)
-        lines.setXYZ(i * 2 + 1, px - player.vx * length, py - player.vy * length, pz + player.vs * length)
-      }
     }
     points.needsUpdate = color.needsUpdate = true
-    if (wind.visible) {
-      wind.material.opacity = streak.opacity * smoothstep(player.speed, streak.threshold, VIEW.fast)
-      lines.needsUpdate = true
-    }
   }
   return { step, draw }
 }

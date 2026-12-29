@@ -182,7 +182,6 @@ export const EFFECTS = {
   },
   flakes: { beginner: 180, intermediate: 300, advanced: 360, expert: 930, master: 660 },
   snow: { width: 34, height: 26, depth: 28, fall: 1.7, drift: .52, size: .055 },
-  streak: { count: 22, threshold: 24, length: 1.25, opacity: .16 },
   detail: { rows: 64, perRow: 6, radius: .045 },
   valley: {
     ranges: [350, 700, 1300, 2200], haze: .55, river: 310, bank: 23,
@@ -200,6 +199,17 @@ export const EFFECTS = {
     miss: { hz: 185, end: 95, duration: .34, gain: .16 }, tick: { hz: 1280, end: 920, duration: .085, gain: .1 },
     thump: { hz: 106, end: 42, duration: .31, gain: .29 },
   },
+}
+
+// GUESS speed ratios to class approach speed, strength as a fraction of radial distance.
+export const BLUR = {
+  start: .7, full: 1.1, strength: .055,
+  fade: .4, stop: .26, // seconds for a full change
+  look: 20, response: 8, // metres along velocity, focus damping in 1/s
+  behind: 4, // metres uphill to protect passing rivals
+  clear: .54, feather: .18, // fractions of the screen half-extent
+  margin: .45, // extra silhouette padding in projected skier heights
+  flag: 1.3, arrow: 5, // metres beyond each post and above the snow
 }
 
 // GUESS turn speed in rad/s, keyboard step and initial angles in radians.

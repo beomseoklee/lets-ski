@@ -143,6 +143,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     paused = value
     sound.pause(value)
     last = undefined
+    if (paused) drawStill()
     hud.update(current, paused)
   }
   function visibility() {
@@ -166,10 +167,13 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     held.delete(event.code)
   }
   function resize() {
+    drawStill(true)
+  }
+  function drawStill(resized = false) {
     if (stopped) return
     try {
-      scene!.resize()
-      scene!.draw(previous, current, remainder / STEP, 0)
+      if (resized) scene!.resize()
+      scene!.draw(previous, current, remainder / STEP, 0, paused)
     } catch {
       unavailable()
     }
