@@ -90,7 +90,7 @@ tier 1 at creation. Poles grant equal bonuses to stamina and strength
 ## Storage
 
 `skierStore` accesses window.localStorage lazily. For another backend use
-`createSkierStore(storageOrGetter)`. The key `STORAGE_KEY` contains
+`createSkierStore(storageOrGetter)`. `STORAGE_KEY` contains
 `{ version: 4, skiers: [{ skier, checksum }, ...] }`. Creation timestamps are Unix milliseconds.
 Every failure includes `ok: false`, a code and a user-readable message.
 
@@ -100,11 +100,21 @@ safe integer `freeSessionsUsed`. Counts above the current limit remain valid.
 Reads migrate valid older skiers in memory, adding `START_ABILITY` strength
 and setting usage to zero for version 1. All other fields stay unchanged.
 
-Ordinary reads never write. `mountApp` calls `upgrade()` once at startup, which
-rewrites a save from versions 1 to 3 with checksums. That rewrite, or any earlier
-change, first backs up the exact original text under `lets-ski.skiers.backup.<time>`.
-If the backup or the write fails, the operation returns `save-failed`, the old
-save stays untouched and the game continues from the migrated copy in memory.
+Ordinary reads never write. Version 4 lives under `STORAGE_KEY` (`lets-ski.save`).
+Older versions live under `LEGACY_KEY` (`lets-ski.skiers`), which is never written
+or removed, so it is the exact backup of the old save. While the new key is absent,
+the store reads and migrates the old one. `mountApp` calls `upgrade()` once at
+startup to write the result under the new key. If that fails, the old save stays
+as it is, the game continues from the migrated copy in memory, and the next change
+tries again. Once the new key exists, even with no skiers, only it counts. Deleting
+every skier or starting over therefore leaves an empty version 4 save.
+
+- A tab or build with the older game keeps using the old key. It can't read or harm
+  the new save, and progress made there after the upgrade isn't carried over.
+- To return to the old save, export any new skiers worth keeping, then remove
+  `lets-ski.save` in the browser's storage tools and reload. The old save is
+  migrated again, and the exported skiers can be imported.
+
 Damaged entries retain their original text and stay damaged after an upgrade.
 
 ### Checksums
@@ -115,16 +125,15 @@ with a missing or wrong checksum is listed as damaged. It can't be played,
 changed or exported, and other skiers still work. Its text is kept until the
 player confirms removal, which makes a backup.
 
-After the first checksummed write, `lets-ski.skiers.sealed` marks the browser.
-From then on, a save relabeled as version 1 to 3 gets no exemption: rows
-without a valid checksum are damaged.
+Under the new key, an envelope relabeled as version 1 to 3 gets no exemption:
+its skiers count as changed.
 
 **This stops casual editing and catches accidental damage. It is not security.**
 The key ships in the page's code, so anyone who reads the code can compute valid
 checksums. These also still work:
 
-- deleting the sealed marker and putting back a save from version 3 or earlier,
-  edited or not, because it looks like a first upgrade
+- removing `lets-ski.save` and editing the old save, which has no checksums,
+  because that looks like a first upgrade
 - restoring an older genuine save or export to undo a purchase or a bad spell
 - running the game's own code from the browser console
 
@@ -164,7 +173,7 @@ with the same rows as the save. No version below 4 was ever exported, so import 
   preserves unrelated entries from that read. localStorage cannot lock across
   tabs, so simultaneous read-modify-write operations can still race.
 - `corrupt-save` and `newer-version` block ordinary writes. Explicit
-  `resetCorruptSave()` backs up the original string before starting empty.
+  `resetCorruptSave()` backs up the original string before starting empty (an old save is already kept under `LEGACY_KEY`).
   For readable saves, `removeDamaged(index)` backs up just that entry before
   removing it. Both return `backupKey` on success. Refresh indices after edits.
   Storage errors return `save-failed`. If the final write fails after backup,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, MAX_IMPORT_BYTES, STORAGE_KEY, type Result, type Skier } from '../skier'
+import { createSkierStore, LEGACY_KEY, MAX_IMPORT_BYTES, STORAGE_KEY, type Result, type Skier } from '../skier'
 import { mountApp } from './app'
 
 const root = document.createElement('div')
@@ -155,7 +155,7 @@ it('ignores a slow read after another file is chosen or the screen is left', asy
 it('upgrades an older save at startup and tells a player whose skier was edited', () => {
   const skier = make('Ada')
   localStorage.clear()
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, skiers: [skier] }))
+  localStorage.setItem(LEGACY_KEY, JSON.stringify({ version: 3, skiers: [skier] }))
   open()
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).version).toBe(4)
   expect(control('play-' + skier.id)).not.toBeNull()

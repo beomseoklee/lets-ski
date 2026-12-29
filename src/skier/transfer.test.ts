@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { skierChecksum } from './checksum'
-import { buyEquipment, createSkierStore, equip, MAX_IMPORT_BYTES, SEALED_KEY, STORAGE_KEY, train, type ImportPlan, type Result, type Skier } from './index'
+import { buyEquipment, createSkierStore, equip, MAX_IMPORT_BYTES, LEGACY_KEY, STORAGE_KEY, train, type ImportPlan, type Result, type Skier } from './index'
 
 const store = createSkierStore(localStorage)
 const raw = () => localStorage.getItem(STORAGE_KEY)!
@@ -11,7 +11,6 @@ function ok<T>(result: Result<T>) {
 }
 const make = (name: string, patch: Partial<Skier> = {}) =>
   ok(store.save({ ...ok(store.create(name)).skier, money: 5000, ...patch })).skier
-const backups = () => Object.keys(localStorage).filter(key => key.includes('.backup.'))
 const plan = (text: string): ImportPlan => ok(store.previewImport(text)).plan
 beforeEach(() => localStorage.clear())
 afterEach(() => { vi.restoreAllMocks() })
@@ -85,15 +84,17 @@ it('survives absurdly nested extra data without losing other skiers', () => {
   expect(store.list()).toMatchObject({ skiers: [a], damaged: [{ index: 1 }] })
 })
 
-it('does not accept an old version number once checksums exist', () => {
+it('refuses a relabeled save under the new key', () => {
   const a = make('A')
-  const b = make('B')
   const save = JSON.parse(raw())
-  put({ version: 3, skiers: [{ ...a, money: 999999 }, save.skiers[1]] })
-  expect(store.list()).toMatchObject({ skiers: [b], damaged: [{ index: 0, id: a.id }] })
-  ok(store.upgrade())
-  expect(JSON.parse(raw())).toMatchObject({ version: 4, skiers: [{ money: 999999 }, save.skiers[1]] })
-  expect(store.list()).toMatchObject({ skiers: [b], damaged: [{ index: 0 }] })
+  for (const version of [1, 2, 3]) {
+    put({ version, skiers: [{ ...a, money: 999999 }] })
+    expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0, id: a.id, reason: expect.stringContaining('changed') }] })
+    expect(store.upgrade()).toEqual({ ok: true, upgraded: false })
+    expect(store.get(a.id)).toMatchObject({ code: 'damaged' })
+    put({ ...save, version })
+    expect(store.get(a.id)).toMatchObject({ code: 'damaged' })
+  }
 })
 
 // Older saves as those versions wrote them.
@@ -109,67 +110,101 @@ function old(version: number, patch: Partial<Skier> = {}) {
   return { skier: version === 1 ? { ...skier, freeSessionsUsed: 0 } : skier,
     text: `{ "version": ${version}, "skiers": [${JSON.stringify(row)}] } ` }
 }
-it.each([1, 2, 3])('upgrades version %i with nothing lost and one exact backup', version => {
+const legacy = () => localStorage.getItem(LEGACY_KEY)
+const putOld = (text: string) => localStorage.setItem(LEGACY_KEY, text)
+it.each([1, 2, 3])('upgrades version %i with nothing lost and leaves the old save as it was', version => {
   const { skier, text } = old(version)
-  put(text)
+  putOld(text)
   expect(store.list()).toEqual({ ok: true, skiers: [skier], damaged: [] })
-  expect(raw()).toBe(text)
+  expect(Object.keys(localStorage)).toEqual([LEGACY_KEY])
   expect(store.upgrade()).toEqual({ ok: true, upgraded: true })
   expect(JSON.parse(raw())).toEqual({ version: 4, skiers: [{ skier, checksum: skierChecksum(skier, 4) }] })
-  expect(backups()).toHaveLength(1)
-  expect(localStorage.getItem(backups()[0]!)).toBe(text)
-  expect(localStorage.getItem(SEALED_KEY)).not.toBeNull()
+  expect(legacy()).toBe(text)
   expect(store.upgrade()).toEqual({ ok: true, upgraded: false })
-  expect(backups()).toHaveLength(1)
   expect(ok(store.get(skier.id)).skier).toEqual(skier)
+  expect(Object.keys(localStorage).sort()).toEqual([STORAGE_KEY, LEGACY_KEY])
+})
+
+it('never writes the old save, whatever happens in the new one', () => {
+  const { skier, text } = old(3, { money: 5000 })
+  putOld(text)
+  const same = () => expect(legacy()).toBe(text)
+  ok(store.upgrade())
+  const file = ok(store.exportAll()).text
+  for (const step of [
+    () => store.update(skier.id, s => train(s, 'speed-2')), () => store.update(skier.id, s => buyEquipment(s, 'skis-2')),
+    () => store.recordRaceResult(skier.id, { raceId: 'new', prizeMoney: 10, xp: 1 }),
+    () => store.importSkiers(plan(file), true), () => store.delete(skier.id),
+  ]) {
+    ok(step() as Result<object>)
+    same()
+  }
+  put('broken')
+  ok(store.resetCorruptSave())
+  same()
+  expect(store.list()).toEqual({ ok: true, skiers: [], damaged: [] })
+})
+
+it('ignores later progress in an older game and migrates again only without the new save', () => {
+  const { skier, text } = old(3)
+  putOld(text)
+  ok(store.upgrade())
+  const current = ok(store.update(skier.id, s => train(s, 'speed-2'))).skier
+  const before = raw()
+  const later = JSON.stringify({ version: 3, skiers: [{ ...skier, id: 'older-game', money: 42 }] })
+  for (const value of [later, 'broken']) {
+    putOld(value)
+    ok(store.upgrade())
+    expect(raw()).toBe(before)
+    expect(store.list()).toEqual({ ok: true, skiers: [current], damaged: [] })
+  }
+  putOld(later)
+  localStorage.removeItem(STORAGE_KEY)
+  ok(store.upgrade())
+  expect(ok(store.list()).skiers).toMatchObject([{ id: 'older-game', money: 42 }])
+})
+
+it('does not bring old skiers back after every skier is deleted', () => {
+  const { skier, text } = old(3)
+  putOld(text)
+  ok(store.delete(skier.id))
+  expect(JSON.parse(raw())).toEqual({ version: 4, skiers: [] })
+  ok(store.upgrade())
+  expect(store.list()).toEqual({ ok: true, skiers: [], damaged: [] })
+  expect(legacy()).toBe(text)
 })
 
 it('keeps version 3 damage and duplicates recoverable through the upgrade', () => {
   const { skier } = old(3)
-  put(JSON.stringify({ version: 3, skiers: [{ ...skier, id: 'x' }, skier, skier], legacyDamage: [0] }))
+  putOld(JSON.stringify({ version: 3, skiers: [{ ...skier, id: 'x' }, skier, skier], legacyDamage: [0] }))
   ok(store.upgrade())
   expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0, id: 'x' }, { index: 1 }, { index: 2 }] })
   ok(store.removeDamaged(2))
   expect(ok(store.get(skier.id)).skier).toEqual(skier)
 })
 
-it('keeps playing and never piles up backups when the upgrade cannot be saved', () => {
+it('keeps playing from the old save when the upgrade cannot be written', () => {
   const { skier, text } = old(3)
-  put(text)
-  const real = Storage.prototype.setItem
-  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-    if (key === STORAGE_KEY) throw Error('quota')
-    real.call(this, key, value)
-  })
+  putOld(text)
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('quota') })
   for (let i = 0; i < 3; i++) expect(store.upgrade()).toMatchObject({ code: 'save-failed' })
-  expect(raw()).toBe(text)
-  expect(backups()).toHaveLength(1)
-  expect(localStorage.getItem(SEALED_KEY)).toBeNull()
+  expect(Object.entries(localStorage)).toEqual([[LEGACY_KEY, text]])
   expect(ok(store.get(skier.id)).skier).toEqual(skier)
   spy.mockRestore()
   expect(store.upgrade()).toEqual({ ok: true, upgraded: true })
-  expect(backups()).toHaveLength(1)
+  expect(ok(store.get(skier.id)).skier).toEqual(skier)
 })
 
-it('retries a marker that could not be written', () => {
-  const { text } = old(3)
-  put(text)
-  const real = Storage.prototype.setItem
-  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-    if (key === SEALED_KEY) throw Error('quota')
-    real.call(this, key, value)
+it.each([STORAGE_KEY, LEGACY_KEY].flatMap(key => ['broken', '{"version":5}'].map(value => [key, value] as const)))(
+  'upgrade leaves %s alone when it holds %s', (key, value) => {
+    localStorage.setItem(key, value)
+    store.upgrade()
+    expect(Object.entries(localStorage)).toEqual([[key, value]])
   })
-  expect(store.upgrade()).toEqual({ ok: true, upgraded: true })
-  expect(localStorage.getItem(SEALED_KEY)).toBeNull()
-  spy.mockRestore()
-  ok(store.upgrade())
-  expect(localStorage.getItem(SEALED_KEY)).not.toBeNull()
-})
 
-it.each([null, 'broken', '{"version":5}'])('upgrade leaves %s alone', value => {
-  if (value !== null) put(value)
+it('upgrade writes nothing without a save', () => {
   store.upgrade()
-  expect(Object.values(localStorage)).toEqual(value === null ? [] : [value])
+  expect(localStorage.length).toBe(0)
 })
 
 it('saves training, buying, switching gear and races with a checksum that survives export and import', () => {
@@ -281,9 +316,9 @@ it('imports beside a damaged entry with the same id, and into a save that is not
   ok(store.importSkiers(plan(text), false))
   expect(store.list()).toMatchObject({ skiers: [a], damaged: [{ index: 0, id: a.id }] })
   localStorage.clear()
-  const legacy = v3([{ ...a, id: 'legacy' }])
-  put(legacy)
+  const text3 = v3([{ ...a, id: 'legacy' }])
+  putOld(text3)
   ok(store.importSkiers(plan(text), false))
   expect(ok(store.list()).skiers.map(skier => skier.id)).toEqual(['legacy', a.id])
-  expect(localStorage.getItem(backups()[0]!)).toBe(legacy)
+  expect(legacy()).toBe(text3)
 })

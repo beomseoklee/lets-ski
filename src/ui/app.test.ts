@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, EQUIPMENT, SEALED_KEY, STORAGE_KEY, TRAINING_OPTIONS } from '../skier'
+import { createSkierStore, EQUIPMENT, LEGACY_KEY, STORAGE_KEY, TRAINING_OPTIONS } from '../skier'
 import { mountApp } from './app'
 
 const root = document.createElement('div')
@@ -139,12 +139,12 @@ it.each(['broken', '{"version":5}'])('backs up %s only after confirmation', raw 
   control('reset-confirm').click()
   expect(Object.values(localStorage)).toContain(raw)
   expect(Object.keys(localStorage).sort()).toEqual(
-    [STORAGE_KEY, expect.stringContaining(STORAGE_KEY + '.backup.'), SEALED_KEY])
+    [STORAGE_KEY, expect.stringContaining(STORAGE_KEY + '.backup.')])
   expect(root.querySelectorAll('.slot input')).toHaveLength(5)
 })
 
 it('backs up damaged entries and retries failed reads', () => {
-  localStorage.setItem(STORAGE_KEY, '{"version":1,"skiers":[null]}')
+  localStorage.setItem(LEGACY_KEY, '{"version":1,"skiers":[null]}')
   // Startup reads once to upgrade and once to list.
   const fail = () => { throw Error() }
   vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(fail).mockImplementationOnce(fail)
