@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { RaceTextures } from './art'
-import { CLASSES, OPPONENTS, START_SPACING, VIEW as v } from './config'
+import { OPPONENTS, START_SPACING, VIEW as v } from './config'
 import { createEffects } from './effects'
 import { landscape, skier } from './models'
 import type { Race } from './types'
@@ -35,13 +35,11 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     const { markGate, horizon, drawDistance } = landscape(scene, race.course, textures)
     const effects = createEffects(scene, race)
     const { course } = race
-    const camera = new T.PerspectiveCamera(v.fov, 1, .1, v.far)
+    const camera = new T.PerspectiveCamera(undefined, 1, .1, v.far)
     scene.add(camera)
     camera.position.x = race.racers[0]!.state.x
     camera.rotation.order = 'YXZ'
-    const pitch = Math.min(CLASSES[course.skierClass].slope + v.tilt, v.fov / 2 - v.horizonMargin)
-    camera.rotation.x = -T.MathUtils.degToRad(pitch)
-    const lift = Math.tan(T.MathUtils.degToRad(pitch + v.framing))
+    let boost = 0
     const models = race.racers.map(({ id }) => {
       const model = skier(id)
       model.shadow.name = 'shadow-' + id
@@ -121,17 +119,32 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       const s = -player.z
       drawDistance(s)
       const start = 1 - smoothstep(s, 0, v.launch)
-      const lanes = (OPPONENTS * START_SPACING + 2) / (camera.aspect * Math.tan(degToRad(v.fov / 2)))
-      const distance = v.back + Math.max(0, lanes - v.back) * start
+      // Aim down the long profile, ignoring individual bumps and landings.
+      const grade = (course.elevation(s) - course.elevation(s + v.pitchLook)) / v.pitchLook
+      // Shift the lens down on steep faces so verticals converge less at the edges.
+      const slope = T.MathUtils.radToDeg(Math.atan(grade))
+      const steep = T.MathUtils.inverseLerp(v.shallow, v.steep, slope)
+      const shift = steep * v.shift
+      const pitch = degToRad(slope + v.tilt - steep * v.correction)
+      const speed = Math.min(1, state.speed / v.fast)
+      boost = reducedMotion?.matches ? 0 : damp(boost, v.boost * speed, v.viewResponse, dt)
+      const halfFov = Math.atan(Math.tan(pitch) / (1 - 2 * (v.horizon + shift))) + degToRad(boost / 2)
+      camera.rotation.x = -pitch
+      camera.fov = T.MathUtils.radToDeg(2 * halfFov)
+      camera.setViewOffset(camera.aspect, 1, 0, shift, camera.aspect, 1)
+
+      // Back-project the ski contact point so zoom and pitch keep the same framing.
+      const lanes = (OPPONENTS * START_SPACING + v.startMargin) / camera.aspect
+      const height = v.halfHeight + Math.max(0, lanes - v.halfHeight) * start
+      const depth = height / Math.tan(halfFov)
+      const lift = height * (2 * (v.feet + shift) - 1)
+      const distance = depth * Math.cos(pitch) - lift * Math.sin(pitch)
       const bend = (course.center(s + v.look) - course.center(s)) / v.look * (1 - start)
       const pos = camera.position
       const trail = player.x - bend * distance
       pos.x = trail + T.MathUtils.clamp(damp(pos.x - trail, 0, v.follow, dt), -v.lateralLag, v.lateralLag)
       pos.z = player.z + distance
-      pos.y = player.y + distance * lift
-      const speed = Math.min(1, state.speed / v.fast)
-      camera.fov = reducedMotion?.matches ? v.fov : damp(camera.fov, v.fov + v.boost * speed, v.viewResponse, dt)
-      camera.updateProjectionMatrix()
+      pos.y = player.y + depth * Math.sin(pitch) + lift * Math.cos(pitch)
       camera.rotation.y = damp(camera.rotation.y, -Math.atan(bend), v.follow, dt)
       camera.rotation.z = reducedMotion?.matches ? 0 :
         damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.viewResponse, dt)

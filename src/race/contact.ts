@@ -86,7 +86,7 @@ export function fallChance(side: Pick<Side, 'balance' | 'strength'>, impact: num
   return t * t * (3 - 2 * t) * (1 - c.balanceSave * side.balance - c.strengthSave * side.strength)
 }
 
-export function resolveContact(a: Side, b: Side, roll: { a: number, b: number }) {
+export function resolveContact(a: Side, b: Side, roll: { a: number, b: number }, hard = c.skier.hard) {
   const ds = b.s - a.s, dx = b.x - a.x
   const vs = a.vs - b.vs, vx = a.vx - b.vx
   const distance = Math.hypot(ds, dx)
@@ -100,7 +100,7 @@ export function resolveContact(a: Side, b: Side, roll: { a: number, b: number })
     const share = (1 + other.strength) / (2 + (a.strength + b.strength))
     const impact = closing * (1 + c.restitution) * share
     const push = down ? 0 : gentle ? Math.min(c.gentle, closing) * share : impact
-    const chance = gentle || down ? 0 : fallChance(self, impact, c.skier)
+    const chance = gentle || down ? 0 : fallChance(self, impact, { light: c.skier.light, hard })
     const outcome = gentle || self.fallen || impact < c.skier.light ? 'none' : sample < chance ? 'fall' : 'wobble'
     return { vs: sign * push * ns || 0, vx: sign * push * nx || 0, impact, chance, outcome } as const
   }

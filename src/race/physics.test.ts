@@ -96,20 +96,21 @@ it.each(SKIER_CLASSES)('finishes sooner by taking gates than skiing straight on 
   expect(straight.finishTime).toBeGreaterThan(clean.finishTime!)
 })
 
-it('calibrates drag at 18 degrees and responds to steep faces and benches', () => {
+it('calibrates drag at the reference pitch and responds to steep faces and benches', () => {
   for (const n of [10, 90]) {
     const ability = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
     let state = initialState()
-    for (let i = 0; i < 60 * 45; i++) state = stepRacer(state, idle, ability, course)
+    const reference = plane(m.referencePitch)
+    for (let i = 0; i < 60 * 45; i++) state = stepRacer(state, idle, ability, reference)
     // At terminal speed both terms of drag balance the downhill acceleration.
-    const force = m.gravity * Math.sin(Math.PI / 10) - m.glide
+    const force = m.gravity * Math.sin(m.referencePitch * Math.PI / 180) - m.glide
     const v = state.speed + (force + m.glide) * STEP
     const excess = Math.max(0, v - m.dragOnset - m.dragScale * ability.maxSpeed)
     expect(force * (v / ability.maxSpeed) ** 2 + m.dragGrowth * excess ** 2).toBeCloseTo(force, 3)
     if (n === 10) expect(state.speed / ability.maxSpeed).toBeCloseTo(1, 2)
     else expect(state.speed).toBeLessThan(ability.maxSpeed)
     expect(state.speed).toBeCloseTo(Math.hypot(state.vs, state.vx, state.vy))
-    const steep = plane(34), bench = plane(4)
+    const steep = plane(m.referencePitch + 16), bench = plane(m.referencePitch - 14)
     const before = state.speed
     for (let i = 0; i < 180; i++) state = stepRacer(state, idle, ability, steep)
     expect(state.speed).toBeGreaterThan(before)

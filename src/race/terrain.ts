@@ -33,8 +33,9 @@ export function createTerrain(level: SkierClass, seed: number) {
   const phase = () => tau * random()
   const bend = phase(), variation = phase(), face = phase()
   const mean = grade(pitch)
-  // The mean of ((1 + cos)/2)^3 is 5/16 over a complete cycle.
-  const amplitude = (grade(steepest) - mean) * 16 / 11
+  const power = t.easing + t.spread * Math.sin(face)
+  const extra = (grade(steepest) - mean) / power
+  const bottom = mean - extra
   const start = 64
   const end = length + MOUNTAIN.beyond + 20
   const table = () => new Float64Array(end + start + 4)
@@ -44,9 +45,10 @@ export function createTerrain(level: SkierClass, seed: number) {
   for (let s = -start - 1; s <= end + 2; s++) {
     const i = s + start + 1
     const fade = smooth(s / t.bankFade) * smooth((length - s) / t.bankFade)
-    const wave = ((1 + Math.cos(tau * Math.min(s, length) / length + face)) / 2) ** 3
-    const exit = smooth((s - length) / t.runout)
-    y -= (1 - exit) * (mean + amplitude * (wave - 5 / 16)) + exit * mean * t.exitGrade
+    // Integrate a steadily easing grade with a fixed total drop.
+    const left = length - s
+    if (left >= 0) y = -s * mean - extra * left * (1 - (left / length) ** power)
+    else y -= bottom + (mean * t.exitGrade - bottom) * smooth(-left / t.runout)
     base[i] = y
     path[i] = t.bend * Math.sin(angle)
     bank[i] = fade * mean * t.bank * Math.sin(angle)
@@ -58,6 +60,10 @@ export function createTerrain(level: SkierClass, seed: number) {
     const i = index(s)
     return sample(path, i, s + start - i).value - origin
   }
+  function elevation(s: number) {
+    const i = index(s)
+    return sample(base, i, s + start - i).value - top
+  }
   function surface(s: number, x: number) {
     const i = index(s), u = s + start - i
     const route = sample(path, i, u)
@@ -65,13 +71,19 @@ export function createTerrain(level: SkierClass, seed: number) {
     const tilt = sample(bank, i, u)
     const offset = x - (route.value - origin)
     const outside = Math.max(0, Math.abs(offset) - halfWidth)
-    // Saturate the bank past the fence and let both shoulders fall away.
-    const rise = outside * outside / (outside + halfWidth)
+    if (!outside) return {
+      y: hill.value - top + tilt.value * offset,
+      ds: hill.slope + tilt.slope * offset - route.slope * tilt.value, dx: tilt.value,
+    }
+    // Blend from the bank into opposite, slowly opening valley walls.
     const sign = Math.sign(offset)
-    const cross = tilt.value * sign + t.flankGrade
-    const dx = tilt.value - cross * sign * (1 - (halfWidth / (outside + halfWidth)) ** 2)
+    const phase = s / t.wallScale + face
+    const rise = outside * outside / (outside + t.shoulder)
+    const cross = t.wall + sign * (t.opening * Math.sin(phase) - tilt.value)
+    const dx = tilt.value + cross * sign * (1 - (t.shoulder / (outside + t.shoulder)) ** 2)
     const ds = hill.slope + tilt.slope * (offset - sign * rise) - route.slope * dx
-    return { y: hill.value - top + tilt.value * offset - cross * rise, ds, dx }
+      + sign * rise * t.opening * Math.cos(phase) / t.wallScale
+    return { y: hill.value - top + tilt.value * offset + cross * rise, ds, dx }
   }
 
   function reliefHeight(kind: Feature['kind'], s: number, width: number, span: number) {
@@ -97,7 +109,7 @@ export function createTerrain(level: SkierClass, seed: number) {
     }
     return Math.sign(height) * limit
   }
-  return { center, surface, height: (s: number, x: number) => surface(s, x).y, reliefHeight }
+  return { center, surface, elevation, height: (s: number, x: number) => surface(s, x).y, reliefHeight }
 }
 
 type Ground = Pick<ReturnType<typeof createTerrain>, 'center' | 'height' | 'surface'>

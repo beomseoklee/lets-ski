@@ -53,7 +53,7 @@ it.each(SKIER_CLASSES)('descends on the whole %s surface, through turns and over
       }
     }
     function checkLines(s: number) {
-      const i = Math.floor(s / spacing)
+      const i = Math.min(gates.length, Math.floor(s / spacing))
       const a = gates[i - 1] ?? { s: 0, x: 0 }
       const b = gates[i] ?? { s: length, x: center(length) }
       const chord = (b.x - a.x) / spacing
@@ -88,17 +88,15 @@ it.each(SKIER_CLASSES)('descends on the whole %s surface, through turns and over
     expect(angle(peak)).toBeCloseTo(steepest, 1)
   }
   console.log(level, { low: angle(low), high: angle(high), base: angle(base), easing, across, line: angle(line) })
-  expect(angle(base)).toBeGreaterThanOrEqual(Math.max(8, slope * .6, level === 'master' ? 15 : 0))
-  expect(angle(low)).toBeGreaterThanOrEqual(slope * .4)
-  if (level === 'expert' || level === 'master') {
-    expect(angle(high)).toBeGreaterThanOrEqual(31)
-    expect(angle(high)).toBeLessThan(36.5)
-  }
+  expect(angle(base)).toBeGreaterThanOrEqual(slope * .75)
+  expect(angle(low)).toBeGreaterThanOrEqual(slope * .55)
+  expect(angle(high)).toBeGreaterThanOrEqual(steepest - .05)
+  expect(angle(high)).toBeLessThan(steepest + 2)
   expect(line).toBeGreaterThan(0)
-  expect(Math.max(across, easing)).toBeLessThanOrEqual(slope <= 15 ? 5 : 7)
+  expect(Math.max(across, easing)).toBeLessThanOrEqual(slope <= 20 ? 5 : 7)
 })
 
-it('varies the profile by seed, banks bends inward and keeps the flanks below the piste', () => {
+it('varies the profile by seed, banks bends inward and raises both walls above the piste', () => {
   const { length } = CLASSES.master
   const { center, height, surface } = createTerrain('master', 7)
   const other = createTerrain('master', 8)
@@ -108,12 +106,18 @@ it('varies the profile by seed, banks bends inward and keeps the flanks below th
   for (let s = 50; s < length - 50; s += 5) {
     const x = center(s)
     const curvature = center(s + 1) - 2 * x + center(s - 1)
-    if (Math.abs(curvature) > .004) {
+    if (Math.abs(curvature) > .002) {
       expect(surface(s, x).dx * curvature).toBeLessThan(0)
       bends++
     }
-    const shoulder = height(s, x + 100) - height(s, x)
-    expect(shoulder).toBeLessThan(0)
+    for (const side of [-1, 1]) {
+      const wall = x + side * MOUNTAIN.width
+      const { y, dx } = surface(s, wall)
+      expect(y - height(s, x)).toBeGreaterThan(12)
+      expect(angle(side * dx)).toBeGreaterThan(10)
+      expect(angle(side * dx)).toBeLessThan(25)
+      expect(height(s + 1, center(s + 1) + side * MOUNTAIN.width)).toBeLessThan(y)
+    }
   }
   expect(bends).toBeGreaterThan(50)
   expect(surface(length + 200, center(length + 200)).ds).toBeLessThan(-.1)

@@ -35,50 +35,51 @@ interface ClassConfig {
 // GUESS prize amounts in dollars, from first through eighth.
 export const CLASSES: Record<SkierClass, ClassConfig> = {
   beginner: {
-    length: 680, slope: 12, steepest: 17, halfWidth: 19,
-    gateCount: 12, gateWidth: 8.5, gateOffset: 4,
+    length: 680, slope: 17, steepest: 23, halfWidth: 19,
+    gateCount: 12, gateWidth: 9, gateOffset: 3.5,
     density: 3, features: 4, clearance: 3.2, speed: 15, skateSpeed: 5, reaction: 2.2,
-    ability: [3, 17], skill: .48, error: 3.1, hesitation: .6,
+    ability: [2, 16], skill: .48, error: 3.35, hesitation: .47,
     prizes: [200, 130, 90, 60, 40, 25, 15, 10], xp: [45, 38, 32, 27, 22, 18, 14, 10],
   },
   intermediate: {
-    length: 1100, slope: 15, steepest: 22, halfWidth: 17,
+    length: 1100, slope: 20, steepest: 28, halfWidth: 17,
     gateCount: 16, gateWidth: 8, gateOffset: 4.5,
     density: 4.5, features: 6, clearance: 3, speed: 19, skateSpeed: 6, reaction: 2,
-    ability: [26, 43], skill: .7, error: 3, hesitation: .38,
+    ability: [25, 42], skill: .7, error: 3, hesitation: .38,
     prizes: [400, 260, 180, 120, 80, 50, 30, 20], xp: [75, 63, 54, 45, 38, 30, 23, 16],
   },
   advanced: {
-    length: 1400, slope: 19, steepest: 28, halfWidth: 15,
+    length: 1400, slope: 24, steepest: 33, halfWidth: 15,
     gateCount: 20, gateWidth: 7.5, gateOffset: 5,
     density: 6, features: 8, clearance: 2.7, speed: 23, skateSpeed: 8, reaction: 1.8,
-    ability: [45, 65], skill: .82, error: 2.65, hesitation: .3,
+    ability: [42, 61], skill: .82, error: 2.65, hesitation: .3,
     prizes: [750, 490, 340, 225, 150, 95, 55, 35], xp: [115, 98, 84, 70, 58, 47, 36, 25],
   },
   expert: {
-    length: 1750, slope: 21, steepest: 31.5, halfWidth: 14,
+    length: 1750, slope: 27, steepest: 36, halfWidth: 14,
     gateCount: 21, gateWidth: 7, gateOffset: 4.6,
     density: 7.5, features: 11, clearance: 2.45, speed: 27, skateSpeed: 11, reaction: 1.6,
-    ability: [65, 80], skill: .96, error: 2, hesitation: .21,
+    ability: [63, 79], skill: .96, error: 2.45, hesitation: .24,
     prizes: [1250, 810, 560, 375, 250, 155, 95, 60], xp: [165, 140, 120, 100, 83, 67, 51, 36],
   },
   master: {
-    length: 2200, slope: 24, steepest: 32, halfWidth: 13,
+    length: 2200, slope: 30, steepest: 38, halfWidth: 13,
     gateCount: 25, gateWidth: 6.8, gateOffset: 4.8,
     density: 9, features: 13, clearance: 2.2, speed: 30, skateSpeed: 15, reaction: 1.4,
-    ability: [80, 100], skill: 1, error: 1.75, hesitation: .2,
+    ability: [80, 100], skill: 1, error: 2.15, hesitation: .22,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
 }
 
 // GUESS terrain dimensions in metres.
 export const TERRAIN = {
-  bend: 24, wavelength: 400, variation: .16, // amplitude, mean cycle, fractional variation
+  bend: 22, wavelength: 560, variation: .14, // amplitude, mean cycle, fractional variation
   bendScale: 89, // metres per radian
-  bank: .1, bankFade: 100, // fraction of mean grade, metres
-  flankGrade: .13, // outward descent, m/m
-  runout: 170, exitGrade: .55, // distance after finish, fraction of mean grade
-  minimum: .4, // fraction of mean grade retained through rough snow
+  bank: .07, bankFade: 100, // fraction of mean grade, metres
+  easing: 4.3, spread: .45, // dimensionless profile exponent and variation
+  wall: .33, opening: .13, wallScale: 139, shoulder: 18, // m/m, m/m, metres per radian, metres
+  runout: 300, exitGrade: .65, // distance after finish, fraction of mean grade
+  minimum: .55, // fraction of mean grade retained through rough snow
   start: 60, clear: 40, // hazard-free start and finish
   approach: 2, landing: 42, sightHeight: 1.7, sightMargin: .12,
   treeRadius: .26, crown: 5, // trunk radius, foliage/trunk ratio
@@ -89,15 +90,15 @@ export const TERRAIN = {
   groupSpacing: 2.6, narrowMargin: 1.6, near: 1.2, recovery: 2.1, // gap beyond corridor
   forestScale: 28, forestGap: .65, forestDepth: 16, clearing: 24,
   fieldWidth: 9, fieldLength: 18, dropWidth: 22, dropLength: 32,
-  dropFace: 7.5, roundLip: 1, dropDepth: .61, smallDrop: .34,
+  dropFace: 7.5, roundLip: 1, dropDepth: .66, smallDrop: .34,
   mogulHeight: .11, rutDepth: .06,
 }
 
 // GUESS response rates in 1/s, accelerations in m/s², durations in seconds.
 export const MOTION = {
   skierRadius: .35, // metres
-  dragOnset: 4.5, dragScale: .69, dragGrowth: .124, // m/s + fraction of top speed, 1/m
-  gravity: 9.81, referencePitch: 18, glide: .27, // degrees, snow deceleration
+  dragOnset: 4.5, dragScale: .69, dragGrowth: .11, // m/s + fraction of top speed, 1/m
+  gravity: 9.81, referencePitch: 23.7, glide: 1.1, // degrees, snow deceleration
   skate: 2.8,
   response: 5, gripBase: 6, gripBonus: 10, iceGrip: .16,
   turnBase: .85, turnScale: .32, // rad/s plus ability multiplier
@@ -116,7 +117,8 @@ export const MOTION = {
 export const CONTACT = {
   radius: .45, release: .12, vertical: 1.4, grace: 3, gentle: .35,
   restitution: .25, // fraction of closing speed restored
-  skier: { light: .4, hard: 2.2 }, obstacle: { light: 3, hard: 12 }, landing: { light: 6, hard: 11 },
+  skier: { light: .4, hard: 2.3 }, obstacle: { light: 3, hard: 12 }, landing: { light: 6, hard: 11 },
+  beginnerHard: 3.4, // m/s for a hard skier impact on beginner snow
   balanceSave: .9, strengthSave: .06, // reductions in fall probability
   shake: .38, tumble: .7, recovery: 2.6, balanceGain: .95, strengthGain: .15, rise: .55,
   friction: 3, // slide damping in 1/s
@@ -140,14 +142,18 @@ export const DRIVER = {
 export const MOUNTAIN = {
   chunk: 80, beyond: 300, width: 120, snowTile: 14, valleyDepth: 205,
   ridge: 215, peakBase: 37, fog: .0031, sun: 3.2, sky: 1.65,
-  draw: 520, treeSpacing: 6, markerSpacing: 12, grooming: 3, lipStripe: .45,
+  draw: 520, treeSpacing: 6, markerSpacing: 8, grooming: 3, corduroy: .16, lipStripe: .45,
+  markerHeight: 1.9, markerWidth: .16, shadowSoftness: .6,
+  shadowReach: 3.6, shadowSkew: .38, // length/height and uphill drift per metre
 }
 
 // GUESS metres, degrees, speed in m/s and damping rates in 1/s.
 export const VIEW = {
-  back: 8.5, look: 38, launch: 24, fov: 67, boost: 10, fast: 38,
-  roll: 2.4, tilt: 6, horizonMargin: 6, follow: 7, viewResponse: 5, flex: 10,
-  lateralLag: 1.5, framing: 21, // angle from view centre to skis
+  look: 38, launch: 24, pitchLook: 60, boost: 3, fast: 38,
+  roll: 1.5, tilt: 8.5, follow: 7, viewResponse: 5, flex: 10,
+  shallow: 15, steep: 38, correction: 15, shift: .12, // degrees, lens shift in frame heights
+  startMargin: 5.5, lateralLag: 1.5, halfHeight: 8, // metres at the skier
+  horizon: .135, feet: .7, // fractions from the top of the frame
   notice: 1.6, wobble: .48, flail: 28, // seconds, radians, rad/s
   tumbleLift: .85, prone: .29, twist: .65, splay: .3, // m, m, radians, radians
   lean: .65, airCrouch: .18, bumpCrouch: .13, // radians, metres
@@ -166,11 +172,12 @@ export const EFFECTS = {
   streak: { count: 22, threshold: 24, length: 1.25, opacity: .16 },
   detail: { rows: 64, perRow: 6, radius: .045 },
   valley: {
-    ranges: [780, 1250, 1850, 2450], haze: .55, river: 395, bank: 23,
+    ranges: [1520, 2040, 2600, 3320], relief: [90, 122, 150, 180], // crest distances past finish and heights above floor, m
+    haze: .55, river: 970, bank: 40, lake: 115, lakeSpan: 270, field: 74,
+    meander: 70, bendScale: 165, ripple: 22, rippleScale: 62, // amplitudes in m and scales in m/radian
     forestSpacing: .85, forestBuffer: 6, minPine: 5.1, maxPine: 10.9,
-    frost: .09, shadowTint: .65, // colour blend fractions
-    flank: 290, apron: 150, relief: [.026, .028, .03, .031], // ridge height / range
-    crop: .115, mist: .48, mistStep: .11, // texture crop, colour blend fractions
+    frost: .09, flank: 290, apron: 150,
+    crop: .115, mist: .06, mistStep: .13, // texture crop, colour blend fractions
   },
   // GUESS audio gains linear, frequencies in Hz, threshold in dB.
   audio: {

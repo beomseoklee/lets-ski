@@ -189,5 +189,5 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
   obstacles.sort((a, b) => a.s - b.s)
   features.sort((a, b) => a.s - b.s)
   const ice = features.filter(p => p.kind === 'ice')
-  return { skierClass, length, halfWidth, ...surface, gates, obstacles, features, ice }
+  return { skierClass, length, halfWidth, elevation: terrain.elevation, ...surface, gates, obstacles, features, ice }
 }

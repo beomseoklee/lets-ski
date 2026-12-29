@@ -82,7 +82,7 @@ function collide(racers: Racer[], race: Race) {
         const tick = Math.round(u.elapsed / STEP)
         const hit = resolveContact(side(a), side(b), {
           a: impactRoll(race.seed, tick, a.id, b.id), b: impactRoll(race.seed, tick, b.id, a.id),
-        })
+        }, race.course.skierClass === 'beginner' ? c.beginnerHard : c.skier.hard)
         apply(a, hit.a)
         apply(b, hit.b)
       }

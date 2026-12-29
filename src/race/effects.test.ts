@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { expect, it, vi } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { EFFECTS as e, STEP, VIEW } from './config'
+import { EFFECTS as e, STEP } from './config'
 import { createEffects, edgeLoad } from './effects'
 import { createRace, stepRace } from './race'
 import { createScene } from './scene'
@@ -147,15 +147,17 @@ it('drops extra FOV and roll on a preference change and frees every effect resou
   vi.stubGlobal('matchMedia', () => preference)
   const { race } = setup()
   const view = createScene(document.createElement('div'), race)
+  view.draw(race, race, 1, STEP)
+  const baseFov = render.mock.lastCall![1].fov
   Object.assign(race.racers[0]!.state, { speed: 35, edge: .8 })
   view.draw(race, race, 1, STEP)
   const [scene, camera] = render.mock.lastCall!
-  expect(camera.fov).toBeGreaterThan(VIEW.fov)
+  expect(camera.fov).toBeGreaterThan(baseFov)
   expect(camera.rotation.z).not.toBe(0)
   preference.matches = true
   view.draw(race, race, 1, STEP)
   vi.unstubAllGlobals()
-  expect(camera.fov).toBe(VIEW.fov)
+  expect(camera.fov).toBe(baseFov)
   expect(camera.rotation.z).toBe(0)
   expect(scene.getObjectByName('snowfall')!.visible).toBe(false)
   const disposed = vi.fn()
@@ -193,6 +195,16 @@ it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on 
       expect(ridges).toHaveLength(4)
       const floor = scene.getObjectByName('valley')!.position.y
       const finish = course.height(course.length, course.center(course.length))
+      // Look through the gully to the water, including from above the finish arch.
+      const water = scene.getObjectByName('river')!
+      const lake = new T.Vector3(0, floor + 1, -course.length - e.valley.river)
+      ray.set(camera.position, lake.clone().sub(camera.position).normalize())
+      const snow = scene.getObjectsByProperty('name', 'piste').filter(mesh => mesh.visible)
+      expect(ray.intersectObjects([water, ...snow, ...ridges])[0]?.object.name).toBe(water.name)
+      lake.project(camera)
+      expect(Math.abs(lake.x)).toBeLessThan(1)
+      expect(lake.y).toBeGreaterThan(0)
+      expect(lake.y).toBeLessThan(.7)
       for (const ridge of ridges) {
         expect(ridge.material.fog).toBe(false)
         expect(ridge.matrixWorld.equals(new T.Matrix4())).toBe(true)

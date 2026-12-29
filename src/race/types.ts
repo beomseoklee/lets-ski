@@ -22,6 +22,7 @@ export interface Course {
   skierClass: SkierClass
   length: number
   halfWidth: number
+  elevation: (s: number) => number // centre before local snow features
   height: (s: number, x: number) => number
   surface: (s: number, x: number) => { y: number, ds: number, dx: number }
   center: (s: number) => number

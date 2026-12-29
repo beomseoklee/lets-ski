@@ -6,9 +6,10 @@ import { getHandling, turnRate } from './handling'
 import type { Course, Obstacle } from './types'
 
 it('repeats the same layout and bends for a seed', () => {
-  const { center, surface, height, ...layout } = generateCourse('advanced', 0)
-  const { center: again, surface: surface2, height: height2, ...repeat } = generateCourse('advanced', 0)
+  const { center, surface, height, elevation, ...layout } = generateCourse('advanced', 0)
+  const { center: again, surface: surface2, height: height2, elevation: elevation2, ...repeat } = generateCourse('advanced', 0)
   expect(surface(252, 0)).toEqual(surface2(252, 0))
+  expect(elevation(90)).toBe(elevation2(90))
   expect(height(90, 5)).toBe(height2(90, 5))
   expect(repeat).toEqual(layout)
   expect(again(423)).toBe(center(423))
