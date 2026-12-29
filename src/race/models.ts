@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { SkierClass } from '../skier'
 import type { RaceTextures } from './art'
 import { EFFECTS, MOUNTAIN as m, TERRAIN, VIEW } from './config'
 import { createRng } from './rng'
@@ -18,14 +19,15 @@ const palettes = {
   master: { fog: 0xc6dcf6, sky: 0xa4cdff, sun: 0xebf6ff },
 }
 
-function skyline(map: T.Texture) {
+function skyline(map: T.Texture, level: SkierClass) {
+  const treeLine = VIEW.treeLine[level]
   const radius = VIEW.skyDistance
   const height = radius * VIEW.skyHeight
   // Keep the lower painted slopes in proportion down to the distant crests.
   const geometry = grid(97, 4, (i, j) => {
     const angle = Math.PI * (i / 96 - .5)
-    const v = [valley.crop, .14, VIEW.treeLine, 2][j]!
-    const y = j < 2 ? -radius * (j ? .37 : 1) : height * (v - VIEW.treeLine)
+    const v = [valley.crop, .14, treeLine, 2][j]!
+    const y = j < 2 ? -radius * (j ? .37 : 1) : height * (v - treeLine)
     const u = .5 + angle * radius / (height * 2048 / 683)
     return [radius * Math.sin(angle), y, -radius * Math.cos(angle), u, v]
   })
@@ -198,7 +200,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     batch.push({ matrix, color: new T.Color(color) })
     return matrix
   }
-  if (textures?.backdrop) horizon.add(skyline(textures.backdrop))
+  if (textures?.backdrop) horizon.add(skyline(textures.backdrop, course.skierClass))
   for (let i = -9; i <= 9; i++) {
     const height = 27 + random() * 23
     const distance = 192 + random() * 25

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { expect, it, vi } from 'vitest'
-import { CONTACT, FIGURE as f, STEP } from './config'
+import { CONTACT, FIGURE as f, START_PUSH, STEP } from './config'
 import { EQUIPMENT_SLOTS } from '../skier'
 import { gearLook } from './gear-look'
 import { initialState } from './physics'
@@ -272,4 +272,38 @@ it('shares only matching variants and keeps even mixed sets under 11k triangles 
   expect(max).toBeLessThanOrEqual(11000)
   for (const part of cache.values()) part.dispose()
   expect(cache.size).toBe(0)
+})
+
+it('double-poles off the line, hands swinging from ahead to behind, then settles into the glide', () => {
+  const { pose, body, limbs, checkJoints } = figure()
+  const { duration, strokes } = START_PUSH
+  const hand = () => limbs[0]!.glove.getWorldPosition(new T.Vector3())
+  const swing = (reduced: boolean) => {
+    const reach: number[] = [], lean: number[] = []
+    for (let i = 1; i < 20; i++) {
+      pose({ elapsed: duration * .85 * i / 20 }, reduced)
+      checkJoints()
+      for (const { glove } of limbs) {
+        const basket = glove.localToWorld(new T.Vector3(0, -f.pole, 0))
+        expect(basket.y).toBeGreaterThan(-.01)
+      }
+      reach.push(hand().z)
+      lean.push(-body.rotation.x)
+    }
+    const span = (values: number[]) => Math.max(...values) - Math.min(...values)
+    return { hands: span(reach), lean: span(lean), back: Math.max(...reach) }
+  }
+  const full = swing(false), calm = swing(true)
+  expect(full.hands).toBeGreaterThan(.5)
+  expect(full.lean).toBeGreaterThan(.5)
+  expect(calm.hands).toBeLessThan(full.hands * .6)
+  expect(calm.lean).toBeLessThan(full.lean * .5)
+  // Even a held tuck waits for the push to finish.
+  pose({ elapsed: duration / strokes, tucking: true })
+  const reaching = hand()
+  pose({ elapsed: duration + STEP })
+  const settled = hand()
+  pose({ elapsed: 10 })
+  expect(settled.distanceTo(hand())).toBeLessThan(.001)
+  expect(reaching.y).toBeGreaterThan(settled.y)
 })

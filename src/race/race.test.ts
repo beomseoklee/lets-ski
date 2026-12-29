@@ -50,7 +50,7 @@ it.each(SKIER_CLASSES)('replays the entire interacting field independently of ar
   expect(stepRace(final, idle)).toBe(final)
 })
 
-function pair(elapsed = 5) {
+function pair(elapsed = CONTACT.merge + .1) {
   const race = createRace(options)
   race.phase = 'racing'
   race.course.obstacles = []
@@ -97,7 +97,7 @@ it('knocks down both skiers on a crossing hit, resolving a rub once until they s
 })
 
 it('uses gentle starts, ignores protected racers and only wobbles on hitting a fallen rival', () => {
-  const launch = stepRace(pair(CONTACT.grace - STEP), idle)
+  const launch = stepRace(pair(CONTACT.merge - STEP), idle)
   expect(launch.racers[1]!.state.vx).toBeGreaterThan(0)
   expect(launch.racers[1]!.state.vx).toBeLessThan(CONTACT.gentle)
   expect(launch.racers.every(r => !r.state.falls && !r.state.stumble)).toBe(true)

@@ -13,10 +13,10 @@ Open **Compete** in a WebGL 2 browser and pick an unlocked class. Try on gear in
 
 Ski between the flags marked with yellow arrows. Missing a gate immediately cuts your speed to 40%. Ice reduces grip, and moguls and ruts can throw you off balance. Blue stripes mark drops. Slow down before the lip to stay on the snow or take it fast to catch air. A glancing hit can make you wobble, and a hard collision or landing can knock you down.
 
-Contact is gentle for the first three seconds. After that, give other skiers room to turn and steer around anyone who has fallen. After a fall, you slide, stop and get up automatically. While faded, you can pass through other skiers for two seconds. Trees, rocks, stumps and logs still block you.
+Everyone pushes off down a steep ramp at "Go!". Contact is gentle for the first six seconds. After that, give other skiers room to turn and steer around anyone who has fallen. After a fall, you slide, stop and get up automatically. While faded, you can pass through other skiers for two seconds. Trees, rocks, stumps and logs still block you.
 
 - Steer with **← / →** or **A / D**. Release early to allow for slide.
-- Hold **↑** or **W** to tuck on straights. Release to turn harder and recover stamina.
+- Hold **↑** or **W** to tuck on straights for a clear gain in speed. Release to turn harder and recover stamina. Turning costs a little speed.
 - At high speed, the edges of the view blur. Turn on reduced motion in your system settings to keep them sharp.
 - Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
 - Press **M** to mute or unmute race sounds.

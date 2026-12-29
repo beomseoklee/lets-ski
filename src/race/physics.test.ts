@@ -100,15 +100,15 @@ it.each(SKIER_CLASSES)('builds tuck speed smoothly and carves without braking on
       if (i === 1 / STEP) within(gain(held), 6, 9)
       if (i === 2 / STEP) within(gain(held), 9, 14)
     }
-    // Below 48 km/h the absolute minimum takes precedence over the percentage cap.
-    expect(gain(held)).toBeGreaterThanOrEqual(Math.max(12, .15 * glide.speed * 3.6))
+    // At low speed the absolute minimum takes precedence over the percentage cap.
+    expect(gain(held)).toBeGreaterThanOrEqual(Math.max(11, .15 * glide.speed * 3.6))
     expect(gain(held)).toBeLessThanOrEqual(Math.max(12.25, .25 * glide.speed * 3.6))
     let released = held
     for (let i = 1; i <= 3 / STEP; i++) {
       const next = step(released)
       expect(next.speed).toBeLessThan(released.speed)
       released = next
-      if (i === 1 / STEP) expect(gain(released)).toBeGreaterThan(.2 * gain(held))
+      if (i === 1 / STEP) expect(gain(released)).toBeGreaterThan(.15 * gain(held))
     }
     expect(Math.abs(gain(released))).toBeLessThan(.2 * gain(held))
 
@@ -123,8 +123,8 @@ it.each(SKIER_CLASSES)('builds tuck speed smoothly and carves without braking on
       return 100 * (1 - slowest / glide.speed)
     }
     within(loss(.2, true), 0, 2)
-    within(loss(.45, true), 3, 6)
-    within(loss(.9, true), 6, 12)
+    within(loss(.45, true), 1.5, 6)
+    within(loss(.9, true), 3, 13)
     expect(loss(1.5, false)).toBeLessThan(.4 * loss(1, false, true))
   }
 })

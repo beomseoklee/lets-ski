@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { CONTACT, EFFECTS, FIGURE as f, VIEW } from './config'
+import { CONTACT, EFFECTS, FIGURE as f, START_PUSH, VIEW } from './config'
 import type { RacerState } from './types'
 import { gearLook, navy } from './gear-look'
 import { disposeOnce, geometry, suitMaterial } from './skier-geometry'
@@ -96,10 +96,19 @@ export function skier(id: number, look = gearLook(), cache?: Map<string, T.Buffe
 
     const time = b.fall ? lerp(a.fall?.time ?? 0, b.fall.time, alpha) : 0
     const rise = b.fall ? smoothstep(time, b.fall.duration - CONTACT.rise, b.fall.duration) : 0
-    articulate(time, rise, lerp(a.elapsed, b.elapsed, alpha), reduced)
+    articulate(time, rise, lerp(a.elapsed, b.elapsed, alpha), reduced, !b.fall)
   }
 
-  function articulate(time: number, rise: number, elapsed: number, reduced: boolean) {
+  // Double-pole off the line while the start push lasts.
+  function launch(elapsed: number, reduced: boolean) {
+    const { duration, strokes } = START_PUSH
+    const weight = smoothstep(elapsed, 0, duration / 10) * (1 - smoothstep(elapsed, duration * .85, duration))
+    return { drive: weight * (reduced ? f.driveCalm : 1),
+      stroke: (1 - Math.cos(2 * Math.PI * strokes * elapsed / duration)) / 2 }
+  }
+
+  function articulate(time: number, rise: number, elapsed: number, reduced: boolean, upright = false) {
+    const { drive, stroke } = upright ? launch(elapsed, reduced) : { drive: 0, stroke: 0 }
     const roll = smoothstep(time, 0, CONTACT.tumble)
     const plant = smoothstep(rise, f.plant[0], f.plant[1]) * (1 - smoothstep(rise, f.plant[2], f.plant[3]))
     const prone = roll * (1 - rise), push = Math.sin(Math.PI * rise)
@@ -107,13 +116,13 @@ export function skier(id: number, look = gearLook(), cache?: Map<string, T.Buffe
     const kick = reduced ? 0 : Math.sin(Math.PI * roll)
     const spin = reduced ? 0 : 2 * Math.PI * roll
     const sway = reduced ? 0 : shake * Math.sin(elapsed * f.windmill)
-    const brake = wedge * (1 - flight), tuck = crouch * (1 - flight) * (1 - brake)
+    const brake = wedge * (1 - flight), tuck = crouch * (1 - flight) * (1 - brake) * (1 - drive)
     const edge = edging * (1 - flight) * (1 - brake)
     const glide = Math.max(motion, flight, brake, crouch, Math.abs(edge))
     const height = lerp(f.stand, f.glide, glide) - Math.max((f.glide - f.tuck) * tuck,
-      VIEW.airCrouch * flight, bump, VIEW.bumpCrouch * shake) - f.hipDrop * Math.abs(edge)
+      VIEW.airCrouch * flight, bump, VIEW.bumpCrouch * shake) - f.hipDrop * Math.abs(edge) - f.driveDip * drive * stroke
     const back = lerp(lerp(f.setback * glide, f.tuckBack, tuck), f.brakeBack, brake)
-    const pitch = lerp(lerp(f.glidePitch * glide, f.tuckPitch, tuck), f.airPitch, flight)
+    const pitch = lerp(lerp(f.glidePitch * glide, f.tuckPitch, tuck), f.airPitch, flight) + f.drivePitch * drive * stroke
 
     hips.rotation.set(-spin - Math.PI / 2 * prone, kick * VIEW.twist, 0, 'YXZ')
     hips.position.set(f.lean * edge * (1 - prone), lerp(height, f.prone, prone) + kick * VIEW.tumbleLift,
@@ -156,6 +165,7 @@ export function skier(id: number, look = gearLook(), cache?: Map<string, T.Buffe
       glove.position.fromArray(f.standHand).lerp(target.fromArray(f.glideHand), glide)
         .lerp(target.fromArray(f.tuckHand), tuck)
         .lerp(target.fromArray(f.airHand), flight)
+        .lerp(target.fromArray(f.reachHand).lerp(delta.fromArray(f.driveHand), stroke), drive)
       glove.position.x *= side
       target.fromArray(f.proneHand)
       target.x *= side
@@ -172,7 +182,8 @@ export function skier(id: number, look = gearLook(), cache?: Map<string, T.Buffe
         .lerp(target.set(side * .3, -1, .25), prone).applyAxisAngle(across, swing)
       solve(arm, sleeve, glove.position, guide, f.upperArm, f.forearm)
       const reach = T.MathUtils.clamp((hips.position.y + glove.position.dot(up) - f.basket) / f.pole, 0, 1)
-      const angle = Math.max(lerp(f.polePitch * glide, f.tuckPolePitch, tuck), Math.acos(reach))
+      const angle = Math.max(lerp(lerp(f.polePitch * glide, f.tuckPolePitch, tuck),
+        lerp(f.reachPole, f.drivePole, stroke), drive), Math.acos(reach))
       glove.rotation.set(-angle, side * lerp(f.poleYaw, f.tuckPoleYaw, tuck), 0, 'YXZ')
       glove.quaternion.premultiply(inverse)
 
