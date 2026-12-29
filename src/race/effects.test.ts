@@ -244,3 +244,49 @@ it('throws a larger snow burst on falling, then trails spray only while sliding'
   for (let i = 0; i < 60; i++) move({ speed: 0 })
   expect(visible()).toBe(0)
 })
+
+it('throws snow to the outside of a turn, more when faster, harder or braking', () => {
+  function plume(patch: Partial<RacerState>, brake = false, reduced = false) {
+    const { move, data, effects, race } = setup()
+    const start = race.racers[0]!.state
+    effects.draw(new T.Vector3(), reduced)
+    // Stay on clean snow and level skis so only the turn decides the side.
+    race.course.ice = []
+    for (let i = 0; i < 20; i++) move({ ...patch, vs: patch.speed!, x: start.x }, brake)
+    const points = data('spray'), colors = data('spray', 'color')
+    let left = 0, right = 0
+    for (let i = 0; i < points.count; i++) {
+      if (colors.getW(i) <= 0) continue
+      if (points.getX(i) < start.x) left++
+      else right++
+    }
+    return { left, right, all: left + right }
+  }
+  const turn = plume({ speed: 22, edge: .8 }), other = plume({ speed: 22, edge: -.8 })
+  expect(turn.left).toBeGreaterThan(5 * turn.right)
+  expect(other.right).toBeGreaterThan(5 * other.left)
+  expect(plume({ speed: 10, edge: .8 }).all).toBeLessThan(turn.all * .7)
+  expect(plume({ speed: 22, edge: .2 }).all).toBeLessThan(turn.all * .7)
+  expect(plume({ speed: 22, edge: .8 }, true).all).toBeGreaterThan(turn.all * 1.5)
+  const calm = plume({ speed: 22, edge: .8 }, false, true).all
+  expect(calm).toBeGreaterThan(0)
+  expect(calm).toBeLessThan(turn.all * .4)
+})
+
+it('gives nearby rivals lighter spray and distant ones none', () => {
+  function rival(gap: number) {
+    const { race, effects, data } = setup()
+    race.course.ice = []
+    const [player, other] = race.racers
+    const a = { ...other!.state, s: player!.state.s + gap, speed: 22, vs: 22, edge: .8 }
+    for (let i = 0; i < 20; i++) {
+      const next = { ...race, racers: race.racers.map(r => r === other ? { ...r, state: { ...a } } : r) }
+      effects.step({ ...race, racers: race.racers.map(r => r === other ? { ...r, state: a } : r) }, next, false)
+    }
+    return data('spray', 'color').array.filter((v, i) => i % 4 === 3 && v > 0).length
+  }
+  expect(rival(10)).toBeGreaterThan(5)
+  expect(rival(10)).toBeLessThan(e.spray.rate / 3 * e.spray.rival * 1.2)
+  expect(rival(e.spray.ahead + 5)).toBe(0)
+  expect(rival(-e.spray.behind - 5)).toBe(0)
+})

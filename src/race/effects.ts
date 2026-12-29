@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { EFFECTS as e, MOTION, STEP, VIEW } from './config'
+import { iciness } from './ice'
 import { createRng } from './rng'
 import type { Course, Race, RacerState } from './types'
 
@@ -74,61 +75,109 @@ function grooves(race: Race) {
   return { mesh, lay }
 }
 
-function flakes(count: number, size: number) {
+/** Soft round flakes with their own size in metres. */
+function flakes(count: number) {
   const points = positions(count)
   const color = new T.BufferAttribute(new Float32Array(count * 4), 4).setUsage(T.DynamicDrawUsage)
-  const geometry = new T.BufferGeometry().setAttribute('position', points).setAttribute('color', color)
-  const mesh = new T.Points(geometry, new T.PointsMaterial({ size, vertexColors: true, transparent: true, depthWrite: false }))
-  return { mesh, points, color }
+  const size = new T.BufferAttribute(new Float32Array(count), 1).setUsage(T.DynamicDrawUsage)
+  const geometry = new T.BufferGeometry().setAttribute('position', points).setAttribute('color', color).setAttribute('grain', size)
+  const material = new T.PointsMaterial({ size: 1, vertexColors: true, transparent: true, depthWrite: false })
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute float grain;\nvarying float near;\n' + shader.vertexShader
+      .replace('gl_PointSize = size;', 'gl_PointSize = grain * projectionMatrix[1][1];')
+      // Thin out just before the lens, so powder never covers the line ahead.
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nnear = smoothstep(1.5, 5.0, -mvPosition.z);')
+    shader.fragmentShader = 'varying float near;\n' + shader.fragmentShader
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 disc = gl_PointCoord * 2.0 - 1.0;
+        diffuseColor.a *= near * smoothstep(1.0, 0.1, length(disc));
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.65, 0.90), smoothstep(-0.5, 0.8, disc.y));
+      `)
+  }
+  return { mesh: new T.Points(geometry, material), points, color, size }
+}
+
+/** Sideways bias of thrown snow: 1 sends it all left, the outside of a right turn. */
+function outside(r: RacerState) {
+  const slip = r.vx * Math.cos(r.heading) - r.vs * Math.sin(r.heading)
+  return T.MathUtils.clamp(1.2 * r.edge - .5 * slip / spray.skid, -1, 1)
 }
 
 function powder(race: Race) {
-  const { mesh, points, color } = flakes(spray.count, spray.size)
-  const velocity = positions(spray.count)
-  const life = new Float32Array(spray.count)
+  const { course } = race
+  const { mesh, points, color, size } = flakes(spray.count)
+  const at = points.array, rgba = color.array, sizes = size.array
+  const velocity = new Float32Array(spray.count * 3)
+  const age = new Float32Array(spray.count).fill(1) // share of life spent
+  const cloudy = new Uint8Array(spray.count), base = new Float32Array(spray.count * 2) // size, opacity
   const emitters = race.racers.map(() => ({ fraction: 0, braking: false }))
-  const random = createRng(race.course.length)
-  const seeds = Float32Array.from({ length: spray.count * 4 }, random)
+  const random = createRng(course.length)
   let next = 0
+
   function advance() {
-    for (let i = 0; i < life.length; i++) {
-      if (life[i]! <= 0) continue
-      const remaining = life[i]! - STEP
-      life[i] = remaining
-      velocity.setY(i, velocity.getY(i) - MOTION.gravity * STEP)
-      points.setXYZ(i, points.getX(i) + velocity.getX(i) * STEP,
-        points.getY(i) + velocity.getY(i) * STEP, points.getZ(i) + velocity.getZ(i) * STEP)
-      color.setW(i, Math.max(0, remaining / spray.life))
+    for (let i = 0; i < spray.count; i++) {
+      if (age[i]! >= 1) continue
+      const kind = cloudy[i] ? spray.cloud : spray.grain
+      const spent = age[i] = Math.min(1, age[i]! + STEP / kind.life)
+      const slow = 1 - kind.drag * STEP
+      velocity[i * 3 + 1]! -= MOTION.gravity * kind.weight * STEP
+      for (let j = i * 3; j < i * 3 + 3; j++) at[j]! += (velocity[j]! *= slow) * STEP
+      sizes[i] = base[i * 2]! * (1 + kind.grow * Math.sqrt(spent))
+      rgba[i * 4 + 3] = base[i * 2 + 1]! * (1 - spent) ** (cloudy[i] ? 1.3 : .5)
     }
-    points.needsUpdate = color.needsUpdate = true
+    points.needsUpdate = color.needsUpdate = size.needsUpdate = true
   }
-  function emit(id: number, a: RacerState, b: RacerState, brake: boolean) {
+
+  function emit(id: number, a: RacerState, b: RacerState, brake: boolean, lead: number, calm: boolean) {
     const emitter = emitters[id]!
     const braking = !b.fall && !b.airborne && !b.stumble && b.speed > 1 &&
       (id ? a.speed - b.speed > STEP * spray.brake : brake)
-    const fell = b.falls > a.falls
-    const burst = fell || b.stumble > a.stumble || b.landingImpact > 0 || (braking && !emitter.braking)
+    const fell = b.falls > a.falls, landed = b.landingImpact > 0
+    const burst = fell || b.stumble > a.stumble || landed || (braking && !emitter.braking)
     emitter.braking = braking
-    if (b.airborne || b.finishTime !== null) return
-    const load = edgeLoad(b, braking)
-    const kick = spray.kick * (burst ? 1 : .22 + .78 * load)
-    emitter.fraction += fell ? spray.fallBurst : burst ? spray.burst : spray.rate * STEP * (load + .08 * b.speed / VIEW.fast)
+    if (b.airborne || b.finishTime !== null || lead > spray.ahead || lead < -spray.behind) return
+    const speed = Math.min(1, b.speed / VIEW.fast)
+    const load = edgeLoad(b, braking) * (1 - spray.ice * iciness(course.ice, b.s, b.x))
+    const share = (id ? spray.rival : 1) * (calm ? spray.calm : 1)
+    // A clean edge barely lifts snow. A hard, fast one throws a plume.
+    const drift = calm ? 0 : spray.drift * speed * speed
+    emitter.fraction += share * (fell ? spray.fallBurst : burst ? spray.burst : STEP * (spray.rate * load ** .8 + drift))
+    const wake = burst ? 0 : drift / (spray.rate * load ** .8 + drift || 1)
+    const lean = landed || fell ? 0 : outside(b)
+    const power = burst ? 1 : .3 + .7 * Math.sqrt(load)
     const sin = Math.sin(b.heading), cos = Math.cos(b.heading)
     while (emitter.fraction >= 1) {
       emitter.fraction--
       const i = next
       next = (next + 1) % spray.count
-      const side = seeds[i * 4]! < .5 + .4 * b.edge ? -1 : 1
-      const lateral = side * kick * (.35 + seeds[i * 4 + 1]!)
-      const tail = seeds[i * 4 + 2]! * .8
-      const rise = seeds[i * 4 + 3]!
-      const x = b.x + side * .25 * cos - tail * sin
-      const s = b.s - side * .25 * sin - tail * cos
-      points.setXYZ(i, x, race.course.height(s, x) + .08, -s)
-      velocity.setXYZ(i, b.vx * .36 + lateral * cos, b.vy * .36 + kick * (.25 + .75 * rise),
-        -b.vs * .36 + lateral * sin)
-      color.setXYZW(i, .39 + .61 * rise, .64 + .36 * rise, 1, 1)
-      life[i] = spray.life
+      const drifting = random() < wake
+      const cloud = drifting || random() < spray.cloudShare
+      const kind = cloud ? spray.cloud : spray.grain
+      const side = random() < .5 + .48 * lean ? -1 : 1
+      const force = random(), rise = random()
+      // Snow leaves the edges between the boots and the tails.
+      const out = side * (.2 + .15 * random()), along = -.9 * random()
+      // Spread each tick's snow over the ground covered, or it falls in stripes.
+      const lag = random() * STEP
+      const x = b.x + out * cos + along * sin - b.vx * lag, s = b.s - out * sin + along * cos - b.vs * lag
+      const kick = drifting ? .5 : spray.kick * power
+      const lateral = side * kick * (.3 + .9 * force), carry = drifting ? .4 : .68 + .24 * force
+      at[i * 3] = x
+      at[i * 3 + 1] = course.height(s, x) + (cloud ? .16 : .07)
+      at[i * 3 + 2] = -s
+      velocity[i * 3] = b.vx * carry + lateral * cos
+      velocity[i * 3 + 1] = b.vy * carry + kick * (landed ? .12 + .3 * rise : .18 + .6 * rise)
+      velocity[i * 3 + 2] = -b.vs * carry + lateral * sin
+      cloudy[i] = cloud ? 1 : 0
+      age[i] = .001
+      sizes[i] = base[i * 2] = kind.size * (.6 + .8 * random()) * (id ? .8 : 1)
+      rgba[i * 4 + 3] = base[i * 2 + 1] = kind.alpha * (drifting ? .5 : .65 + .35 * power)
+      // Shaded blue snow under bright snow, so the plume shows against a white piste.
+      const light = cloud ? .4 + .6 * rise : rise
+      rgba[i * 4] = .42 + .58 * light
+      rgba[i * 4 + 1] = .66 + .34 * light
+      rgba[i * 4 + 2] = .95 + .05 * light
     }
   }
   return { mesh, advance, emit }
@@ -168,7 +217,8 @@ function ground(course: Course) {
 
 export function createEffects(scene: T.Scene, race: Race) {
   const ribbons = grooves(race), sprayPool = powder(race), details = ground(race.course)
-  const snowfall = flakes(e.flakes[race.course.skierClass], snow.size)
+  const snowfall = flakes(e.flakes[race.course.skierClass])
+  snowfall.size.array.fill(snow.size)
   const random = createRng(~race.course.length)
   const seeds = Float32Array.from({ length: snowfall.points.count * 3 }, random)
   function add(name: string, object: T.Object3D) {
@@ -181,7 +231,7 @@ export function createEffects(scene: T.Scene, race: Race) {
   add('detail', details.mesh)
   add('snowfall', snowfall.mesh)
 
-  let time = 0
+  let time = 0, calm = false
   function step(previous: Race, current: Race, brake: boolean) {
     time += STEP
     if (current.phase !== 'racing') return
@@ -190,13 +240,14 @@ export function createEffects(scene: T.Scene, race: Race) {
       const a = previous.racers[i]!.state, b = current.racers[i]!.state
       if (a === b) continue
       ribbons.lay(i, a, b)
-      sprayPool.emit(i, a, b, brake)
+      sprayPool.emit(i, a, b, brake, b.s - current.racers[0]!.state.s, calm)
     }
     details.move(current.racers[0]!.state.s)
   }
 
   function draw(camera: T.Vector3, reduced: boolean) {
     const { mesh, points, color } = snowfall
+    calm = reduced
     mesh.visible = !reduced
     if (reduced) return
     for (let i = 0; i < points.count; i++) {

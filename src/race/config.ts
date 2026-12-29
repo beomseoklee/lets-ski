@@ -198,11 +198,16 @@ export const FIGURE = {
 export const EFFECTS = {
   tracks: { player: 120, rival: 50, spacing: .6, skiOffset: .19, width: .105, lift: .035 },
   spray: {
-    count: 1024, size: .094, life: .56, burst: 34, fallBurst: 82, rate: 150, // flakes/s
-    kick: 4.8, skid: 3, brake: 4, // rival braking threshold in m/s²
+    count: 3200, rate: 950, drift: 60, burst: 170, fallBurst: 260, // particles/s, then per burst
+    rival: .16, ahead: 60, behind: 12, calm: .3, ice: .7, // shares of the player's spray, and range in m
+    kick: 5.6, skid: 3, brake: 4, // rival braking threshold in m/s²
+    // Heavy grains fly in arcs. Powder hangs, slows and spreads.
+    grain: { size: .15, grow: 0, life: .7, alpha: 1, drag: .5, weight: 1 },
+    cloud: { size: .6, grow: 1.9, life: .85, alpha: .72, drag: 1.6, weight: .3 },
+    cloudShare: .4,
   },
   flakes: { beginner: 180, intermediate: 300, advanced: 360, expert: 930, master: 660 },
-  snow: { width: 34, height: 26, depth: 28, fall: 1.7, drift: .52, size: .055 },
+  snow: { width: 34, height: 26, depth: 28, fall: 1.7, drift: .52, size: .03 },
   detail: { rows: 64, perRow: 6, radius: .045 },
   valley: {
     ranges: [1520, 2040, 2600, 3320], relief: [90, 122, 150, 180], // crest distances past finish and heights above floor, m
