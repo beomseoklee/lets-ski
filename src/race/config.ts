@@ -3,7 +3,9 @@ import type { SkierClass } from '../skier'
 export const STEP = 1 / 60 // seconds per simulation tick
 export const OPPONENTS = 7
 export const PODIUM = 3
-export const COUNTDOWN = 3 // GUESS seconds
+export const BEAT = .7 // GUESS seconds per countdown beat
+export const COUNTDOWN = 3 * BEAT
+export const START_PUSH = { duration: 1.6, acceleration: 6.5 } // GUESS seconds, peak m/s²
 export const TIME_LIMIT = 240 // GUESS seconds from start, shared by all racers
 export const START_SPACING = 1.7 // GUESS metres between lanes
 export const MISS_SPEED = .4 // GUESS fraction retained on missing a gate
@@ -36,7 +38,7 @@ interface ClassConfig {
 export const CLASSES: Record<SkierClass, ClassConfig> = {
   beginner: {
     length: 680, slope: 17, steepest: 23, halfWidth: 19,
-    gateCount: 12, gateWidth: 9, gateOffset: 3.5,
+    gateCount: 12, gateWidth: 9, gateOffset: 4.9,
     density: 3, features: 4, clearance: 3.2, speed: 15, skateSpeed: 5, reaction: 2.2,
     ability: [2, 16], skill: .48, error: 3.35, hesitation: .47,
     prizes: [200, 130, 90, 60, 40, 25, 15, 10], xp: [45, 38, 32, 27, 22, 18, 14, 10],
@@ -64,9 +66,9 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
   },
   master: {
     length: 2200, slope: 30, steepest: 38, halfWidth: 13,
-    gateCount: 25, gateWidth: 4.3, gateOffset: 1.8,
+    gateCount: 25, gateWidth: 4.3, gateOffset: 3.2,
     density: 9, features: 13, clearance: 2.2, speed: 30, skateSpeed: 15, reaction: 1.4,
-    ability: [80, 98], skill: 1, error: 2.15, hesitation: .22,
+    ability: [80, 98], skill: 1, error: 1.8, hesitation: .22,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
 }
@@ -116,7 +118,7 @@ export const MOTION = {
 
 // GUESS distances in m, speeds and received impulses per unit mass in m/s, times in s.
 export const CONTACT = {
-  radius: .45, release: .12, vertical: 1.4, grace: 3, gentle: .35,
+  radius: .45, release: .12, vertical: 1.4, grace: 3, gentle: .35, merge: 6,
   restitution: .25, // fraction of closing speed restored
   skier: { light: .4, hard: 2.3 }, obstacle: { light: 3, hard: 12 }, landing: { light: 6, hard: 11 },
   beginnerHard: 3.4, // m/s for a hard skier impact on beginner snow
@@ -133,7 +135,7 @@ export const DRIVER = {
   horizon: 1.6, minSight: 4, room: .65, // seconds, metres, metres
   passTime: 1.1, passRoom: .8, assertive: .18, // seconds, metres, metres
   tightGate: 5.5, queueTime: .2, // opening in metres, seconds either side of the gate
-  poleRoom: .8, // metres inside each pole on a normal approach
+  poleRoom: .8, tightRoom: .33, // metres inside each pole, extra fraction of opening lost on tight turns
   wander: 5.5, // uncorrected mid-turn drift per second of delay, in aim errors
   decision: .1, lapse: .055, minLapse: .015, // decision seconds, per-gate lapse probability at zero skill and floor
   late: .55, wide: 1.55, // delay in seconds and aim error multiplier on a lapse

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { addRelief } from './terrain'
-import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
+import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, START_PUSH, STEP, stepRacer, TIME_LIMIT } from './index'
 
 function plane(pitch: number) {
   const ds = -Math.tan(pitch * Math.PI / 180)
@@ -13,7 +13,7 @@ const course = plane(18)
 const h = getHandling(getControlProfile({ speed: 10, turning: 10, balance: 10, stamina: 10, strength: 10 }))
 const idle = { steer: 0, tuck: false, brake: false }
 const vs = h.maxSpeed * Math.cos(Math.PI / 10)
-const moving = { ...initialState(), speed: h.maxSpeed, vs, vy: course.height(vs) }
+const moving = { ...initialState(), elapsed: START_PUSH.duration, speed: h.maxSpeed, vs, vy: course.height(vs) }
 
 it.each(SKIER_CLASSES)('judges the skier centre up to both inner pole faces on %s', level => {
   const gate = { s: .1, x: 31, width: CLASSES[level].gateWidth }
@@ -43,7 +43,7 @@ it('checks intermediate x at every crossing once and interpolates the finish', (
   expect(recovering.missSlow).toBeCloseTo(MISS_SLOW - STEP)
   expect(recovering.missed).toBe(1)
   const end = stepRacer(start, idle, h, { ...course, length: a.s / 2 })
-  expect(end.finishTime).toBeCloseTo(STEP / 2)
+  expect(end.finishTime).toBeCloseTo(start.elapsed + STEP / 2)
   expect(end.x).toBeCloseTo(a.x / 2)
   expect(stepRacer(end, idle, h, course)).toBe(end)
 })

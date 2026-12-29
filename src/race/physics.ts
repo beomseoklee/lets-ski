@@ -1,4 +1,4 @@
-import { CLASSES, CONTACT as c, MISS_SLOW, MISS_SPEED, MOTION as m, STEP } from './config'
+import { CLASSES, CONTACT as c, MISS_SLOW, MISS_SPEED, MOTION as m, START_PUSH, STEP } from './config'
 import { fallChance, findImpact, impactRoll } from './contact'
 import { turnRate } from './handling'
 import type { Course, Handling, Input, Obstacle, RacerState } from './types'
@@ -33,7 +33,9 @@ function glide(r: RacerState, h: Handling, course: Course, power: number, brake:
   const icy = course.ice.some(p => Math.abs(r.s - p.s) <= p.length / 2 && Math.abs(r.x - p.x) <= p.width / 2)
   const grip = h.grip * (icy ? m.iceGrip : 1)
   const gravity = m.gravity / (1 + ds * ds + dx * dx)
-  const push = Math.max(0, 1 - r.speed / CLASSES[course.skierClass].skateSpeed) * m.skate
+  const push = r.elapsed < START_PUSH.duration
+    ? START_PUSH.acceleration * (1 - r.elapsed / START_PUSH.duration) ** 3
+    : Math.max(0, 1 - r.speed / CLASSES[course.skierClass].skateSpeed) * m.skate
   r.vs += (push - gravity * ds) * dt
   r.vx -= gravity * dx * dt
 

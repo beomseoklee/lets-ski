@@ -13,7 +13,8 @@ export function createDriver(level: SkierClass, course: Course, seed: number): D
   const { skill, error, hesitation } = CLASSES[level]
   const targets = course.gates.map(gate => {
     const late = random() < Math.max(d.minLapse, d.lapse * (1 - skill))
-    const offset = (2 * random() - 1) * Math.min(error, Math.max(0, gate.width / 2 - d.poleRoom))
+    const room = d.poleRoom + Math.max(0, d.tightGate - gate.width) * skill * d.tightRoom
+    const offset = (2 * random() - 1) * Math.min(error, Math.max(0, gate.width / 2 - room))
     return { error: late ? Math.sign(offset) * d.wide * error : offset, delay: late ? d.late : random() * hesitation }
   })
   return { skill, targets, reaction: Math.round((d.decision + random() * hesitation / 3) / STEP) }
@@ -43,7 +44,7 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
   const distance = (gate ?? finish).s - s
   // Late drivers run wide, then correct as the flags approach.
   const remaining = distance / ((gate ?? finish).s - (course.gates[nextGate - 1]?.s ?? 0))
-  const wide = plan ? d.wander * plan.delay * remaining ** 2 : 0
+  const wide = plan && nextGate ? d.wander * plan.delay * remaining ** 2 : 0
   const target = gate && plan ? gate.x + plan.error * (1 + wide) : finish.x
   const look = Math.max(d.minLook, vs * (d.lookTime - (plan?.delay ?? 0) / 2))
   const after = course.gates[nextGate + 1] ?? finish

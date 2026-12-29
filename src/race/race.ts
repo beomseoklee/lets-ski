@@ -1,7 +1,7 @@
 import type { SkierClass } from '../skier'
 import { aiInput, createOpponents } from './ai'
 import { impactRoll, resolveContact } from './contact'
-import { CONTACT as c, COUNTDOWN, STEP, TIME_LIMIT } from './config'
+import { BEAT, CONTACT as c, COUNTDOWN, STEP, TIME_LIMIT } from './config'
 import { createRng } from './rng'
 import { generateCourse, startLanes } from './course'
 import { getHandling } from './handling'
@@ -14,6 +14,10 @@ export interface RaceOptions {
   seed: number
   playerName: string
   playerProfile: ControlProfile
+}
+
+export function countdownBeat(seconds: number) {
+  return Math.ceil(seconds / BEAT - 1e-9)
 }
 
 export function createRace({ skierClass, seed, playerName, playerProfile }: RaceOptions): Race {
@@ -49,7 +53,7 @@ function advance(racer: Racer, race: Race, playerInput: Input): Racer {
 
 function side({ state: r, handling: h }: Racer) {
   return { s: r.s, x: r.x, vs: r.vs, vx: r.vx, balance: h.balance, strength: h.strength,
-    fallen: !!r.fall, grace: r.elapsed <= c.grace }
+    fallen: !!r.fall, grace: r.elapsed <= c.merge }
 }
 
 function apply(racer: Racer, hit: ReturnType<typeof resolveContact>['a']) {

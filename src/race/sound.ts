@@ -1,4 +1,5 @@
-import { COUNTDOWN, EFFECTS, OPPONENTS, VIEW } from './config'
+import { EFFECTS, OPPONENTS, VIEW } from './config'
+import { countdownBeat } from './race'
 import { edgeLoad } from './effects'
 import { createRng } from './rng'
 import type { Race } from './types'
@@ -63,9 +64,9 @@ function graph(ctx: AudioContext) {
     oscillator.stop(now + duration + .005)
   }
 
-  let count = COUNTDOWN + 1
+  let count = Infinity
   function step(previous: Race, current: Race, brake: boolean) {
-    const next = Math.ceil(current.countdown)
+    const next = countdownBeat(current.countdown)
     if (previous.phase === 'countdown' && next < count) {
       tone(next ? audio.countdown : audio.go)
       count = next

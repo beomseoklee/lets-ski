@@ -1,5 +1,6 @@
 import { el } from '../ui/dom'
-import { MOTION, VIEW } from './config'
+import { BEAT, MOTION, VIEW } from './config'
+import { countdownBeat } from './race'
 import type { Course, Race } from './types'
 
 export function clock(seconds: number) {
@@ -81,8 +82,8 @@ export function createHud(race: Race) {
       }
       lastElapsed = player.elapsed
     }
-    const text = paused ? 'Paused · P or Esc to resume' : current.countdown > 0 ? String(Math.ceil(current.countdown))
-      : player.elapsed < until ? message : player.elapsed < .7 ? 'Go!' : ''
+    const text = paused ? 'Paused · P or Esc to resume' : current.countdown > 0 ? String(countdownBeat(current.countdown))
+      : player.elapsed < until ? message : player.elapsed < BEAT ? 'Go!' : ''
     if (notice.textContent !== text) {
       notice.textContent = text
       notice.classList.toggle('race-countdown', !paused && current.countdown > 0)

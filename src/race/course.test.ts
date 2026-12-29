@@ -16,6 +16,12 @@ it('narrows the opening by at least 14% at every promotion', () => {
   }
 })
 
+it.each(SKIER_CLASSES)('misses most gates following the centre of %s without turning', level => {
+  const { center, gates } = generateCourse(level, 7)
+  const missed = gates.filter(g => Math.abs(g.x - center(g.s)) > g.width / 2)
+  expect(missed.length).toBeGreaterThan(gates.length / 2)
+})
+
 it('repeats the same layout and bends for a seed', () => {
   const { center, surface, height, elevation, ...layout } = generateCourse('advanced', 0)
   const { center: again, surface: surface2, height: height2, elevation: elevation2, ...repeat } = generateCourse('advanced', 0)

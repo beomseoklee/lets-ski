@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createSkierStore, getControlProfile } from '../skier'
 import { EFFECTS, OPPONENTS } from './config'
 import { mountRace } from './mount'
-import { createRace } from './race'
+import { createHud } from './hud'
+import { createRace, stepRace } from './race'
 import { createSound } from './sound'
 
 const { audio } = EFFECTS
@@ -91,14 +92,21 @@ it('synthesises distinct cues and responds to speed, tuck, air, ice, edge and ne
   const sound = createSound()
   sound.gesture()
   const ctx = FakeContext.instances[0]!
-  const current = race()
-  for (const count of [3, 2.99, 2, 1, 0]) {
-    current.countdown = count
-    sound.step(current, current, false)
+  let current = race()
+  const hud = createHud(current)
+  const notice = hud.viewport.querySelector('.race-notice')!
+  for (let tick = 0; tick <= 126; tick++) {
+    const before = current
+    if (tick) current = stepRace(current, { steer: 0, tuck: false, brake: false })
+    sound.step(before, current, false)
+    hud.update(current, false)
+    const beat = Math.floor(tick / 42)
+    expect(notice.textContent).toBe(['3', '2', '1', 'Go!'][beat])
+    expect(ctx.createOscillator).toHaveBeenCalledTimes(beat + 1)
   }
   const tones = () => ctx.createOscillator.mock.results.map(r => r.value.frequency.setValueAtTime.mock.lastCall[0])
   expect(tones()).toEqual([audio.countdown.hz, audio.countdown.hz, audio.countdown.hz, audio.go.hz])
-  current.phase = 'racing'
+  expect(current.phase).toBe('racing')
   const player = current.racers[0]!.state, rival = current.racers[1]!.state
   const previous = race()
   const step = () => sound.step(previous, current, false)
