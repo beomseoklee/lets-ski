@@ -105,7 +105,7 @@ function powder(race: Race) {
   function emit(id: number, a: RacerState, b: RacerState, brake: boolean) {
     const emitter = emitters[id]!
     const braking = !b.fall && !b.airborne && !b.stumble && b.speed > 1 &&
-      (id ? a.speed - b.speed > STEP * spray.brake && a.missed === b.missed : brake)
+      (id ? a.speed - b.speed > STEP * spray.brake : brake)
     const fell = b.falls > a.falls
     const burst = fell || b.stumble > a.stumble || b.landingImpact > 0 || (braking && !emitter.braking)
     emitter.braking = braking

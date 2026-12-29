@@ -340,7 +340,7 @@ it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible
   check(false)
   const player = race.racers[0]!.state
   const rival = race.racers[1]!.state
-  Object.assign(rival, { x: player.x, s: player.s, missSlow: 1, edge: 0 })
+  Object.assign(rival, { x: player.x, s: player.s, stumble: 1, edge: 0 })
   race.racers[2]!.state.s = player.s + 300
   race.racers[3]!.state.s = player.s - 10
   const scene = check(false)
@@ -352,7 +352,7 @@ it.each(SKIER_CLASSES)('frames the start and keeps every simulated skier visible
   expect(material.opacity).toBeGreaterThan(0)
   expect(material.opacity).toBeLessThan(1)
   rival.x += 5
-  rival.missSlow = 0
+  rival.stumble = 0
   check(false)
   expect(body.rotation.z).not.toBe(wobble)
   expect(material.transparent).toBe(false)

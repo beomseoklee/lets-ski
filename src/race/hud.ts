@@ -1,5 +1,5 @@
 import { el } from '../ui/dom'
-import { BEAT, MOTION, VIEW } from './config'
+import { BEAT, MISS_PENALTY, MOTION, VIEW } from './config'
 import { countdownBeat } from './race'
 import type { Course, Race } from './types'
 
@@ -40,7 +40,7 @@ export function createHud(race: Race) {
     }
   }
   const place = stat('Place')
-  const time = stat('Time (min:s)')
+  const time = stat('Time + penalties', 'race-time')
   const speed = stat('Speed', 'race-speed')
   const gates = stat('Gates passed / missed')
   const slope = stat('Slope')
@@ -55,12 +55,16 @@ export function createHud(race: Race) {
   let lastElapsed = -1
   let message = ''
   let until = 0
+  let missUntil = 0
   function step(previous: Race, current: Race) {
     const a = previous.racers[0]!.state, b = current.racers[0]!.state
-    if (b.impact) message = 'You hit a ' + b.impact.obstacle.kind
+    if (b.missed > a.missed) {
+      message = `Missed gate +${(b.missed - a.missed) * MISS_PENALTY} s`
+      missUntil = b.elapsed + VIEW.notice
+    } else if (b.elapsed < missUntil) return
+    else if (b.impact) message = 'You hit a ' + b.impact.obstacle.kind
     else if (b.falls > a.falls) message = b.fall?.source === 'landing' ? 'Hard landing! You fell' : 'Collision! You fell'
     else if (b.stumble > a.stumble) message = 'Wobble'
-    else if (b.missed > a.missed) message = 'Missed gate! You lost speed'
     else return
     until = b.elapsed + VIEW.notice
   }
@@ -68,14 +72,15 @@ export function createHud(race: Race) {
     const player = current.racers[0]!.state
     if (player.elapsed !== lastElapsed) {
       const { ds, y } = course.surface(player.s, player.x)
-      place(current.standings.find(r => !r.id)!.place + ' / ' + dots.length)
-      time(clock(player.elapsed))
+      const { place: position, penalty } = current.standings.find(r => !r.id)!
+      place(position + ' / ' + dots.length)
+      time(clock(player.elapsed) + (penalty ? ` +${penalty} s` : ''))
       speed(Math.round(player.speed * 3.6) + ' km/h')
       gates(player.nextGate - player.missed + ' / ' + player.missed)
       slope(Math.round(Math.atan(-ds) * 180 / Math.PI) + '°')
       height(Math.max(0, Math.round(y - finish)) + ' m')
       distance(Math.round(distanceLeft(player.s)) + ' m')
-      viewport.classList.toggle('race-miss', player.missSlow > 0)
+      viewport.classList.toggle('race-miss', player.elapsed < missUntil)
       if (stamina.value !== player.stamina) stamina.value = player.stamina
       for (let i = 0; i < dots.length; i++) {
         dots[i]!.style.left = current.racers[i]!.state.s / race.course.length * 100 + '%'
@@ -87,6 +92,7 @@ export function createHud(race: Race) {
     if (notice.textContent !== text) {
       notice.textContent = text
       notice.classList.toggle('race-countdown', !paused && current.countdown > 0)
+      notice.classList.toggle('race-penalty', !paused && player.elapsed < missUntil)
     }
   }
   return { viewport, step, update }

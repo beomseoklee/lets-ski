@@ -17,7 +17,7 @@ function setup() {
   if (!saved.ok) throw Error(saved.message)
   return { storage, store, skier: saved.skier }
 }
-const winner = { id: 0, name: 'Ada', place: 1, finishTime: 55, missed: 0, dnf: false }
+const winner = { id: 0, name: 'Ada', place: 1, finishTime: 55, missed: 0, penalty: 0, total: 55, dnf: false }
 
 it('retries a failed save and pays once even across a reload', () => {
   const { storage, store, skier } = setup()
@@ -36,7 +36,7 @@ it('retries a failed save and pays once even across a reload', () => {
 
 it('rejects live standings and gives no reward or promotion for DNF', () => {
   const { store, skier } = setup()
-  const row = { ...winner, finishTime: null }
+  const row = { ...winner, finishTime: null, total: null }
   expect(settleRace(store, skier.id, 'run', [row], 'beginner').ok).toBe(false)
   expect(settleRace(store, skier.id, 'run', [{ ...row, dnf: true }], 'beginner')).toMatchObject({
     applied: true, skier: { xp: 0, money: skier.money, unlockedClass: 'beginner' },

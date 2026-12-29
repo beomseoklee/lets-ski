@@ -1,15 +1,26 @@
-import type { Racer, Standing } from './types'
+import { CLASSES, MISS_PENALTY } from './config'
+import type { Course, Racer, Standing } from './types'
 
-export function standings(racers: readonly Racer[]): Standing[] {
+/**
+ * Orders racers by total time: finish time plus penalties. Racers still on the course
+ * use an estimate at one shared pace, so penalties count at once and places don't jump at the finish.
+ */
+export function standings(racers: readonly Racer[], { length, skierClass }: Pick<Course, 'length' | 'skierClass'>): Standing[] {
+  const pace = CLASSES[skierClass].speed
   const rows = racers.map(({ id, name, state }) => {
-    const { finishTime, missed, dnf, s } = state
-    return { id, name, finishTime, missed, dnf, s }
+    const { finishTime, elapsed, missed, dnf, s } = state
+    const penalty = missed * MISS_PENALTY
+    const estimate = (finishTime ?? elapsed + (length - s) / pace) + penalty
+    return { s, estimate, row: { id, name, finishTime, missed, penalty, dnf,
+      total: finishTime === null ? null : finishTime + penalty } }
   })
   rows.sort((a, b) => {
-    if (a.dnf !== b.dnf) return a.dnf ? 1 : -1
-    if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime || a.id - b.id
-    if (a.finishTime !== b.finishTime) return a.finishTime === null ? 1 : -1
-    return b.s - a.s || a.id - b.id
+    if (a.row.dnf !== b.row.dnf) return a.row.dnf ? 1 : -1
+    if (a.row.dnf) return b.s - a.s || a.row.id - b.row.id
+    const crossed = (a.row.finishTime ?? Infinity) - (b.row.finishTime ?? Infinity) || 0
+    // Equal totals go to whoever crossed first, or is further down the hill.
+    const gap = a.estimate - b.estimate
+    return (Math.abs(gap) > 1e-9 ? gap : 0) || crossed || b.s - a.s || a.row.id - b.row.id
   })
-  return rows.map(({ s: _distance, ...row }, i) => ({ ...row, place: i + 1 }))
+  return rows.map(({ row }, i) => ({ ...row, place: i + 1 }))
 }

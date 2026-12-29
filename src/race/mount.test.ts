@@ -141,7 +141,7 @@ it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, incl
   expect(options.store.get(skier.id)).toMatchObject({ skier: { money: skier.money + prizeMoney } })
   expect(host.textContent).toContain(prizeMoney ? 'Paid' : 'No prize paid')
   expect([...host.querySelectorAll('th')].map(cell => cell.textContent))
-    .toEqual(['Place', 'Name', 'Time', 'Gap', 'Missed gates', 'Falls'])
+    .toEqual(['Place', 'Name', 'Finish', 'Penalty', 'Total', 'Gap', 'Falls'])
   expect(host.querySelector('.race-player td:last-child')?.textContent).toBe('2')
   expect(document.activeElement).toBe(host.querySelector('h3'))
   expect(focus).toHaveBeenCalledWith({ preventScroll: true })
@@ -149,6 +149,28 @@ it.each(['winner', 'last', 'dnf'] as const)('records exactly once for a %s, incl
   unmount()
   expect(options.art.dispose).toHaveBeenCalledOnce()
   expect(frames.size).toBe(0)
+})
+
+it('ranks by total time and says so when the first across the line loses', () => {
+  const { host, record, scene, options } = setup()
+  const unmount = mountModule.mountRace(host, options, (_, race) => {
+    race.phase = 'racing'
+    for (const r of race.racers) r.state.elapsed = 100
+    const [player, rival] = race.racers.map(r => r.state)
+    const end = { vs: 12, speed: 12, elapsed: 60, nextGate: race.course.gates.length }
+    Object.assign(player!, end, { s: race.course.length - .01, missed: 2 })
+    Object.assign(rival!, end, { s: race.course.length - 6, x: race.course.center(race.course.length) + 5 })
+    return scene
+  })
+  tick(3)
+  const rows = [...host.querySelectorAll('tbody tr')].map(row => [...(row as HTMLTableRowElement).cells].map(cell => cell.textContent))
+  expect(record.mock.calls[0]![1].prizeMoney).toBe(130)
+  expect(rows[1]!.slice(0, 5)).toEqual(['2', 'Ada', '1:00.00', '+6 s2 missed', '1:06.00'])
+  expect(rows[0]![3]).toBe('—')
+  expect(host.querySelector('.race-upset')?.textContent)
+    .toBe('You crossed the line first, but 6 s of penalties made it 2nd.')
+  expect([...host.querySelectorAll('.race-podium p')].map(p => p.textContent)).toEqual([rows[0]![1] + '1st', 'AdaYou · 2nd'])
+  unmount()
 })
 
 it('retries with the same ID, then starts a new race with one loop', () => {
@@ -268,7 +290,7 @@ it('cleans up even when drawing the first frame fails', () => {
   expect(options.onExit).toHaveBeenCalledOnce()
 })
 
-it('calls out the lost speed only while recovering and keeps the field labelled', () => {
+it('calls out the penalty for a moment and keeps the field labelled', () => {
   const { start, scene, host } = setup()
   start()
   const race = scene.draw.mock.lastCall![1] as Race
@@ -281,9 +303,9 @@ it('calls out the lost speed only while recovering and keeps the field labelled'
   race.countdown = 0
   Object.assign(race.racers[0]!.state, { s: gate.s - .01, x: gate.x + gate.width, vs: 15, speed: 15 })
   tick(2)
-  expect(host.textContent).toContain('Missed gate! You lost speed')
+  expect(host.textContent).toContain('Missed gate +3 s')
   expect(host.querySelector('[aria-label="Gates passed / missed"]')?.textContent).toBe('0 / 1')
-  expect(host.querySelector('.race-miss .race-speed')).toBeTruthy()
+  expect(host.querySelector('.race-miss .race-time')).toBeTruthy()
   expect([...host.querySelectorAll('.race-track i')].map(dot => dot.getAttribute('title')))
     .toEqual(race.racers.map(r => r.name))
   tick(17)

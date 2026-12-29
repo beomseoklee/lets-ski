@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { addRelief } from './terrain'
-import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, START_PUSH, STEP, stepRacer, TIME_LIMIT } from './index'
+import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_PENALTY, START_PUSH, STEP, stepRacer, TIME_LIMIT } from './index'
 
 function plane(pitch: number, level: typeof SKIER_CLASSES[number] = 'beginner') {
   const ds = -Math.tan(pitch * Math.PI / 180)
@@ -33,14 +33,10 @@ it('checks intermediate x at every crossing once and interpolates the finish', (
   const start = { ...moving, vx: 10, speed: Math.hypot(moving.speed, 10) }
   const a = stepRacer(start, idle, h, { ...course, gates })
   expect(a.x).toBeGreaterThan(.1)
-  expect(a).toMatchObject({ nextGate: 2, missed: 1, missSlow: MISS_SLOW })
-  expect(a.speed).toBeCloseTo(stepRacer(start, idle, h, course).speed * MISS_SPEED)
+  expect(a).toMatchObject({ nextGate: 2, missed: 1 })
+  // A miss counts without disturbing the skier in any way.
+  expect({ ...a, nextGate: 0, missed: 0 }).toEqual(stepRacer(start, idle, h, course))
   const recovering = stepRacer(a, idle, h, { ...course, gates })
-  expect(recovering.vs).toBeGreaterThan(a.vs)
-  let glide = recovering
-  for (let i = 0; i < 60; i++) glide = stepRacer(glide, idle, h, course)
-  expect(glide.speed).toBeGreaterThan(a.speed)
-  expect(recovering.missSlow).toBeCloseTo(MISS_SLOW - STEP)
   expect(recovering.missed).toBe(1)
   const end = stepRacer(start, idle, h, { ...course, length: a.s / 2 })
   expect(end.finishTime).toBeCloseTo(start.elapsed + STEP / 2)
@@ -157,7 +153,7 @@ it.each(SKIER_CLASSES)('finishes sooner by taking gates than skiing straight on 
   const straight = run(true)
   expect(clean.missed).toBe(0)
   expect(straight.missed).toBeGreaterThan(0)
-  expect(straight.finishTime).toBeGreaterThan(clean.finishTime!)
+  expect(straight.finishTime! + straight.missed * MISS_PENALTY).toBeGreaterThan(clean.finishTime! + 5)
 })
 
 it('calibrates drag at the reference pitch and responds to steep faces and benches', () => {

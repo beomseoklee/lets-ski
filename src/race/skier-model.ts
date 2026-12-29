@@ -92,7 +92,7 @@ export function skier(id: number, look = gearLook(), cache?: Map<string, T.Buffe
     wedge = blend(wedge, b.fall || b.stumble ? 0 : lerp(+a.lastInput.brake, +b.lastInput.brake, alpha))
     crouch = blend(crouch, lerp(+a.tucking, +b.tucking, alpha))
     bump = blend(bump, Math.min(VIEW.bumpCrouch, Math.abs(a.vy - b.vy) * f.bump))
-    shake = blend(shake, Math.min(1, Math.max(b.stumble / f.stumble, b.missSlow)))
+    shake = blend(shake, Math.min(1, b.stumble / f.stumble))
 
     const time = b.fall ? lerp(a.fall?.time ?? 0, b.fall.time, alpha) : 0
     const rise = b.fall ? smoothstep(time, b.fall.duration - CONTACT.rise, b.fall.duration) : 0

@@ -1,5 +1,5 @@
 import { SKIER_CLASSES, type SkierClass } from '../skier'
-import { CLASSES } from '../race/config'
+import { CLASSES, MISS_PENALTY } from '../race/config'
 import { canEnter } from '../race/rewards'
 import '../race/race.css'
 import type { ScreenContext } from './context'
@@ -16,7 +16,7 @@ const descriptions: Record<SkierClass, string> = {
 
 export function renderCompete(ctx: ScreenContext): HTMLElement {
   const cards = el('div', { class: 'grid race-cards' })
-  const content = el('div', {}, cards)
+  const content = el('div', {}, el('p', { text: `The lowest total time wins. Each missed gate adds ${MISS_PENALTY} seconds.` }), cards)
   const heading = el('h2', { text: 'Compete', attrs: { tabindex: '-1' } })
   const titleRow = el('div', { class: 'race-heading' }, heading,
     skierView(ctx).element)

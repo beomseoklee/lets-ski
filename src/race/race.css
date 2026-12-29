@@ -35,7 +35,7 @@
   inset: auto 0 100%;
   height: var(--stats-height);
   display: grid;
-  grid-template-columns: .7fr 1fr 1.15fr 1.75fr .7fr 1fr 1.15fr 1fr;
+  grid-template-columns: .7fr 1.75fr 1fr 1.6fr .7fr .9fr 1.05fr .9fr;
   align-items: center;
   font-size: clamp(11px, 1.55cqw, 14px);
   line-height: 1.2;
@@ -49,7 +49,7 @@
 .race-stats progress { justify-self: center; width: 80%; height: 1.2em; accent-color: var(--accent) }
 @media (max-width: 46rem), (max-height: 32rem) {
   .race-view { --stats-height: 5rem }
-  .race-stats { grid-template-columns: .7fr 1fr 1.15fr 1.75fr }
+  .race-stats { grid-template-columns: .65fr 1.5fr .95fr 1.8fr }
 }
 .race-notice {
   top: 28%;
@@ -63,6 +63,7 @@
   text-align: center;
 }
 .race-countdown { top: 20%; font-size: 2rem }
+.race-notice.race-penalty { top: 7%; background: #ffcb65; color: #321903 }
 .race-notice:empty { display: none }
 .race-track { bottom: 1rem; left: 5%; right: 5%; height: .5rem; border-radius: 1rem }
 .race-track i {
@@ -82,13 +83,17 @@
 @media (max-width: 46rem) {
   .race-view { aspect-ratio: 6 / 5 }
   .race-controls { font-size: 14px }
-  .race-notice:not(.race-countdown) { top: max(5rem, 30%) }
+  .race-notice:not(.race-countdown, .race-penalty) { top: max(5rem, 30%) }
   .race-results { font-size: clamp(12px, 3.5vw, 14px); overflow-wrap: normal }
   .race-results td:nth-child(2) { overflow-wrap: anywhere }
   .race-results :is(th,td) { padding: .25rem .1rem }
+  .race-results small { display: none }
+  .race-results th:first-child { font-size: 0 }
+  .race-results th:first-child::after { content: "#"; font-size: 14px }
+  .race-color { margin-right: .25em }
   .race .panel { padding: .6rem }
 }
-.race-miss .race-speed {
+.race-miss .race-time {
   background: #ffcb65;
   color: #321903;
   box-shadow: 0 0 0 .2rem #ffcb65;
@@ -131,6 +136,7 @@
   outline: 1px solid var(--ink);
   vertical-align: -.1em;
 }
+.race-results small { margin-left: .4em; color: inherit; white-space: nowrap }
 .race-finish .race-results { margin-top: .5rem }
 .race-finish :is(th,td) { padding-block: .25rem }
 @media (max-width: 46rem) {

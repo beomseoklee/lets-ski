@@ -33,21 +33,26 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
   const heading = el('h3', { text: 'Race results', attrs: { tabindex: '-1' } })
   const table = el('table', { class: 'race-results' })
   const header = table.createTHead().insertRow()
-  for (const text of ['Place', 'Name', 'Time', 'Gap', 'Missed gates', 'Falls']) header.append(el('th', { text }))
+  for (const text of ['Place', 'Name', 'Finish', 'Penalty', 'Total', 'Gap', 'Falls']) header.append(el('th', { text }))
   const body = table.createTBody()
-  const best = race.standings[0]!.finishTime
+  const best = race.standings[0]!.total
   const look = gearLook(skier.equipped)
-  for (const { id, place, name, finishTime, missed } of race.standings) {
+  for (const { id, place, name, finishTime, missed, penalty, total } of race.standings) {
     const row = body.insertRow()
     if (!id) row.className = 'race-player'
-    const gap = best === null || finishTime === null || place === 1 ? '—' : '+' + (finishTime - best).toFixed(2)
-    for (const value of [String(place), name, finishTime === null ? 'DNF' : clock(finishTime), gap, String(missed),
-      String(race.racers[id]!.state.falls)])
+    const gap = best === null || total === null || place === 1 ? '—' : '+' + (total - best).toFixed(2)
+    for (const value of [String(place), name, finishTime === null ? 'DNF' : clock(finishTime),
+      penalty ? '+' + penalty + ' s' : '—', total === null ? '—' : clock(total), gap, String(race.racers[id]!.state.falls)])
       row.insertCell().textContent = value
+    if (missed) row.cells[3]!.append(el('small', { text: missed + ' missed' }))
     const swatch = el('i', { class: 'race-color', attrs: { 'aria-hidden': 'true' } })
     swatch.style.backgroundColor = '#' + racerColor(id, look).toString(16).padStart(6, '0')
     row.cells[1]!.prepend(swatch)
   }
+  // Penalties can cost whoever crossed the line first the win.
+  const first = race.standings.reduce((a, b) => (b.finishTime ?? Infinity) < (a.finishTime ?? Infinity) ? b : a)
+  const upset = first.finishTime !== null && first.place > 1 && el('p', { class: 'race-upset',
+    text: `${first.id ? first.name : 'You'} crossed the line first, but ${first.penalty} s of penalties made it ${placed(first)}.` })
   const payment = el('p', { attrs: { 'aria-live': 'polite' } })
   // The player and the best rival, better place first.
   const rival = race.standings.find(r => r.id)!
@@ -55,7 +60,7 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
   const portraits = el('div', { class: 'race-podium' }, skierView({ skier, store }, undefined, pair).element,
     ...pair.map(r => el('p', {}, el('strong', { text: r.name }), (r.id ? '' : 'You · ') + placed(r))))
   const panel = el('div', { class: 'panel' }, heading,
-    el('div', { class: 'race-finish' }, portraits, table), payment,
+    el('div', { class: 'race-finish' }, portraits, table), upset || '', payment,
     el('div', { class: 'actions' }, button('Race again', onRaceAgain, { class: 'btn-primary' }),
       button('Choose class', () => onExit()), button('Home', () => onExit(true))))
   root.replaceChildren(panel)
@@ -221,7 +226,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   }
 
   root.append(hud.viewport, el('div', { class: 'race-controls' },
-    el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause · M mute' }),
+    el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause · M mute · Place counts penalties' }),
     mute,
     button('Leave race', leave)))
   try {

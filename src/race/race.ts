@@ -33,7 +33,7 @@ export function createRace({ skierClass, seed, playerName, playerProfile }: Race
     lanes[j] = lane
   }
   racers.forEach((r, i) => { r.state.x = course.center(0) + lanes[i]! })
-  return { seed, contacts: [], course, racers, phase: 'countdown', countdown: COUNTDOWN, standings: standings(racers) }
+  return { seed, contacts: [], course, racers, phase: 'countdown', countdown: COUNTDOWN, standings: standings(racers, course) }
 }
 
 const finished = (r: Racer) => r.state.dnf || r.state.finishTime !== null
@@ -108,7 +108,7 @@ export function stepField(race: Race, playerInput: Input): Race {
     race = { ...race, racers: [...race.racers].sort((a, b) => a.id - b.id) }
   const racers = race.racers.map(r => advance(r, race, playerInput))
   const contacts = collide(racers, race)
-  return { ...race, racers, contacts, standings: standings(racers) }
+  return { ...race, racers, contacts, standings: standings(racers, race.course) }
 }
 
 // Call once per fixed tick. All inputs and prior snapshots remain reusable.

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { CONTACT, COUNTDOWN, createRace, fall, standings, START_SPACING, STEP, stepField, stepRace, TIME_LIMIT } from './index'
+import { CLASSES, CONTACT, COUNTDOWN, createRace, fall, MISS_PENALTY, standings, START_SPACING, STEP, stepField, stepRace, TIME_LIMIT } from './index'
 
 const options = {
   skierClass: 'beginner', seed: 19, playerName: 'Ada',
@@ -137,7 +137,7 @@ it('slides across the line, leaves contact and resolves the remaining field on t
   expect(end.phase).toBe('finished')
 })
 
-it.each(SKIER_CLASSES)('orders finishers by crossing time including missed gates on %s', skierClass => {
+it.each(SKIER_CLASSES)('orders finishers by total time on %s', skierClass => {
   for (const seed of [0, 19, 73]) {
     let race = createRace({ ...options, skierClass, seed })
     const course = race.course
@@ -146,7 +146,8 @@ it.each(SKIER_CLASSES)('orders finishers by crossing time including missed gates
     expect(race.racers.some(r => r.state.missed > 0)).toBe(true)
     expect(race.racers.every(r => r.state.finishTime !== null && r.state.s === course.length
       && r.state.nextGate === course.gates.length)).toBe(true)
-    const order = [...race.racers].sort((a, b) => a.state.finishTime! - b.state.finishTime!)
+    const total = ({ state }: typeof race.racers[number]) => state.finishTime! + state.missed * MISS_PENALTY
+    const order = [...race.racers].sort((a, b) => total(a) - total(b) || a.state.finishTime! - b.state.finishTime!)
     expect(race.standings.map(row => row.id)).toEqual(order.map(r => r.id))
   }
 })
@@ -163,16 +164,35 @@ it('ends both idle and continuously braking runs within the cap', () => {
   }
 })
 
-it('ranks by finish time, then active distance, then DNF with stable bib ties', () => {
-  const { racers } = createRace(options)
+it('ranks by total time, with ties to the first across the line, then DNF by distance', () => {
+  const { racers, course } = createRace(options)
   const states = [
-    { finishTime: 51, missed: 3 }, { finishTime: 53 }, { finishTime: 54 },
-    { s: 100, missed: 30 }, { s: 99 }, { s: 200, dnf: true }, { s: 99 }, { s: 0 },
+    { finishTime: 51, missed: 1 }, { finishTime: 53 }, { finishTime: 54 }, { finishTime: 51, missed: 2 },
+    { s: 100, dnf: true }, { finishTime: 57 }, { finishTime: 56.99 }, { s: 200, dnf: true },
   ]
   racers.forEach((r, i) => Object.assign(r.state, states[i]))
-  const rows = standings(racers.reverse())
-  expect(rows.map(row => row.id)).toEqual([0, 1, 2, 3, 4, 6, 7, 5])
-  expect(rows[1]).toMatchObject({ place: 2, finishTime: 53 })
+  const rows = standings(racers.reverse(), course)
+  expect(rows.map(row => row.id)).toEqual([1, 0, 2, 6, 3, 5, 7, 4])
+  expect(rows[0]).toMatchObject({ place: 1, finishTime: 53, penalty: 0, total: 53 })
+  expect(rows[1]).toMatchObject({ place: 2, finishTime: 51, missed: 1, penalty: MISS_PENALTY, total: 51 + MISS_PENALTY })
+  expect(rows[7]).toMatchObject({ dnf: true, total: null })
+})
+
+it('counts penalties in live places at once and keeps the order steady across the line', () => {
+  const { racers, course } = createRace(options)
+  const pace = CLASSES[course.skierClass].speed
+  const places = () => standings(racers, course).map(row => row.id)
+  racers.forEach(({ state }, i) => Object.assign(state, { elapsed: 20, s: 300 - 10 * i }))
+  expect(places()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  // One miss costs as much ground as the shared pace covers in the penalty.
+  racers[0]!.state.missed = 1
+  expect(places()[Math.ceil(MISS_PENALTY * pace / 10) - 1]).toBe(0)
+  const order = places()
+  for (const { state } of racers) state.s += course.length - 300 - .01
+  expect(places()).toEqual(order)
+  const { state } = racers[0]!
+  Object.assign(state, { finishTime: state.elapsed + .01 / pace, s: course.length })
+  expect(places()).toEqual(order)
 })
 
 it('caps the remaining field even if nobody else can reach the finish', () => {
