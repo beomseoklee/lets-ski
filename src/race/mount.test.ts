@@ -48,7 +48,7 @@ function setup() {
   const host = document.createElement('div')
   document.body.append(host)
   const scene = { resize: vi.fn(), dispose: vi.fn(), draw: vi.fn() }
-  const art = { textures: { snow: null, ice: null, backdrop: null, pine: null, rock: null }, dispose: vi.fn() }
+  const art = { textures: { snow: null, ice: null, backdrop: null }, dispose: vi.fn() }
   const options = { art, store, skierId: saved.skier.id, skierClass: 'beginner' as const,
     onExit: vi.fn(), onRaceAgain: vi.fn() }
   function start(result?: 'winner' | 'last' | 'dnf') {

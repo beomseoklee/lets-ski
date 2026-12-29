@@ -19,13 +19,12 @@ function mockImages() {
   return images
 }
 
-it('loads the class backdrop, tiles and cutouts under BASE_URL and releases each once', async () => {
+it('loads the class backdrop, and tiles under BASE_URL and releases each once', async () => {
   vi.stubEnv('BASE_URL', '/ski/')
   const images = mockImages()
   const pending = loadRaceArt('expert')
   const paths = {
     snow: 'race/snow.jpg', ice: 'race/ice.jpg', backdrop: 'race/backdrop-expert.jpg',
-    pine: 'obstacles/pine.png', rock: 'obstacles/rock.png',
   } as const
   expect([...images.keys()].sort()).toEqual(Object.values(paths).map(path => '/ski/art/' + path).sort())
   for (const image of images.values()) image.succeed()
@@ -48,12 +47,12 @@ it('falls back only for the failed image', async () => {
   const images = mockImages()
   const pending = loadRaceArt('advanced')
   for (const [url, image] of images) {
-    if (url.endsWith('/pine.png')) image.fail()
+    if (url.endsWith('/ice.jpg')) image.fail()
     else image.succeed()
   }
   const { textures, dispose } = await pending
-  expect(textures.pine).toBeNull()
-  expect(Object.values(textures).filter(Boolean)).toHaveLength(4)
+  expect(textures.ice).toBeNull()
+  expect(Object.values(textures).filter(Boolean)).toHaveLength(2)
   dispose()
 })
 
@@ -61,11 +60,11 @@ it('times out a stuck image and releases its texture when it arrives late', asyn
   vi.useFakeTimers()
   const images = mockImages()
   const pending = loadRaceArt('master')
-  const stuck = images.get(import.meta.env.BASE_URL + 'art/obstacles/rock.png')!
+  const stuck = images.get(import.meta.env.BASE_URL + 'art/race/snow.jpg')!
   for (const image of images.values()) if (image !== stuck) image.succeed()
   vi.runAllTimers()
   const art = await pending
-  expect(art.textures.rock).toBeNull()
+  expect(art.textures.snow).toBeNull()
   art.dispose()
   stuck.succeed()
   expect(stuck.texture.dispose).toHaveBeenCalledOnce()

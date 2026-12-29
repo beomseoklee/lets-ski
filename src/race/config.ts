@@ -237,6 +237,14 @@ export const BLUR = {
   flag: 1.4, arrow: 5, // metres either side of each post and above the snow
 }
 
+// GUESS natural shapes. Heights and lengths in radii of the solid part, distances in metres.
+export const NATURE = {
+  rock: 1.7, stump: TERRAIN.stumpHeight / TERRAIN.stumpRadius,
+  log: Math.hypot(TERRAIN.logSpan, TERRAIN.logSkew) / 2 / TERRAIN.logRadius,
+  levels: [42, 120, MOUNTAIN.draw], refresh: 3, behind: 25, // far end of each detail level
+  lean: .07, stretch: .12, bounce: .42, grain: .7, // radians, then fractions of height and colour
+}
+
 // GUESS turn speed in rad/s, keyboard step and initial angles in radians.
 // Framing in metres (target height, vertical span, camera lift).
 export const SHOWCASE = {

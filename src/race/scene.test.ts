@@ -26,7 +26,6 @@ vi.mock('three', async importOriginal => ({
 function fullArt() {
   return {
     snow: new T.Texture(), ice: new T.Texture(), backdrop: new T.Texture(),
-    pine: new T.Texture(), rock: new T.Texture(),
   }
 }
 
@@ -70,33 +69,36 @@ it('gives the player a red jacket and navy helmet and keeps rivals clear of both
   }
 })
 
-it('keeps tiered flank pines beyond solid trees and distant woods visible at the start', () => {
+it('keeps varied flank trees beyond the solid ones and distant woods visible at the start', () => {
   const course = generateCourse('beginner', 2)
   const { slope, drawDistance } = landscape(new T.Scene(), course)
-  const forest = slope.getObjectByName('forest') as T.InstancedMesh
   const woods = slope.getObjectByName('woods') as T.InstancedMesh
   const edge = course.halfWidth + TERRAIN.forestGap + TERRAIN.forestDepth + TERRAIN.clearing
-  const base = new T.Matrix4(), tip = new T.Matrix4()
-  const colors = new Set<number>()
+  const solid = new Set(course.obstacles.filter(o => o.kind === 'tree').map(o => o.x.toFixed(2)))
+  const matrix = new T.Matrix4(), box = new T.Box3()
+  const kinds = new Set<number>()
   let near = 0, far = 0
-  expect(forest.count % 3).toBe(0)
-  for (let i = 0; i < forest.count; i += 3) {
-    forest.getMatrixAt(i, base)
-    forest.getMatrixAt(i + 2, tip)
-    const { x, z } = new T.Vector3().setFromMatrixPosition(base)
-    const offset = Math.abs(x - course.center(-z))
-    expect(offset - base.elements[0]).toBeGreaterThan(edge)
-    if (offset < (edge + MOUNTAIN.width) / 2) near++
-    else far++
-    const height = tip.elements[13] + tip.elements[5] / 2 - course.height(-z, x)
-    expect(height).toBeGreaterThanOrEqual(5)
-    expect(height).toBeLessThanOrEqual(11)
-    const color = new T.Color()
-    forest.getColorAt(i, color)
-    colors.add(color.getHex())
+  for (const mesh of slope.children) {
+    if (!(mesh instanceof T.InstancedMesh) || mesh.name !== 'tree') continue
+    mesh.geometry.computeBoundingBox()
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix)
+      const { x, z } = new T.Vector3().setFromMatrixPosition(matrix)
+      if (solid.has(x.toFixed(2))) continue
+      const offset = Math.abs(x - course.center(-z))
+      box.copy(mesh.geometry.boundingBox!).applyMatrix4(matrix)
+      expect(offset - (box.max.x - box.min.x) / 2).toBeGreaterThan(edge)
+      const height = box.max.y - course.height(-z, x)
+      expect(height).toBeGreaterThan(4)
+      expect(height).toBeLessThan(13)
+      if (offset < (edge + MOUNTAIN.width) / 2) near++
+      else far++
+      kinds.add(mesh.userData.index)
+    }
   }
+  expect(near).toBeGreaterThan(50)
   expect(far).toBeGreaterThan(near)
-  expect(colors.size).toBeGreaterThan(1)
+  expect(kinds.size).toBe(8)
   const count = woods.count
   drawDistance(0)
   expect(woods.count).toBe(count)
@@ -112,7 +114,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
 
   function batch(parent: T.Group, type: string, map: T.Texture | null = null) {
     const matches = parent.children.filter((child): child is T.InstancedMesh =>
-      child instanceof T.InstancedMesh && child.name !== 'forest' && child.geometry.type === type && child.material.map === map)
+      child instanceof T.InstancedMesh && child.geometry.type === type && child.material.map === map)
     expect(matches, type).toHaveLength(1)
     const mesh = matches[0]!
     expect(mesh.instanceColor?.count).toBe(mesh.count)
@@ -140,28 +142,10 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
     expect(-(points.getZ(0) + points.getZ(points.count - 1)) / 2).toBeCloseTo(p.s - p.length / 2, 3)
   })
   const boxes = batch(slope, 'BoxGeometry')
-  const rocks = course.obstacles.filter(o => o.kind === 'rock')
-  const trees = course.obstacles.filter(o => o.kind === 'tree')
-  const pineCount = trees.length
   const markers = 2 * (Math.ceil((course.length + 150) / MOUNTAIN.markerSpacing) + 1)
   const finish = 2 + 4 * course.halfWidth
-  expect(boxes.count).toBe(2 * markers + 6 * course.gates.length
-    + finish)
-  const logs = course.obstacles.filter(o => o.kind === 'log')
-  const stumps = course.obstacles.filter(o => o.kind === 'stump')
-  expect(batch(slope, 'CylinderGeometry').count).toBe(logs.length + 2 * stumps.length + (textures ? 0 : pineCount))
-  const caps = batch(slope, 'IcosahedronGeometry')
-  const ends = logs.flatMap(o => [-1, 1].map(sign =>
-    ({ s: o.s + sign * o.axis!.s, x: o.x + sign * o.axis!.x, radius: o.radius }))).sort((a, b) => a.s - b.s)
-  expect(ends.length).toBeGreaterThan(0)
-  expect(caps.count).toBe(ends.length)
-  ends.forEach(({ s, x, radius }, i) => {
-    const transform = new T.Matrix4()
-    caps.getMatrixAt(i, transform)
-    const center = new T.Vector3().setFromMatrixPosition(transform)
-    expect(center.distanceTo(new T.Vector3(x, course.height(s, x) + radius, -s))).toBeLessThan(.001)
-    expect(new T.Vector3().setFromMatrixScale(transform).x).toBeCloseTo(radius)
-  })
+  expect(boxes.count).toBe(6 * course.gates.length + finish)
+  expect(batch(slope, 'CapsuleGeometry').count).toBe(2 * markers)
   const shadows = batch(slope, 'CircleGeometry')
   expect(shadows.count).toBe(course.obstacles.length)
   drawDistance(0)
@@ -171,31 +155,11 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
   expect(shadows.count).toBe(course.obstacles.length)
 
   const matrix = new T.Matrix4()
-  const up = new T.Vector3(0, 1, 0)
   if (textures) {
     expect(horizon.children).toHaveLength(1)
     const sky = horizon.children[0]
     expect(sky instanceof T.Mesh && sky.material.map).toBe(textures.backdrop)
-    for (const [kind, obstacles, pixels] of [
-      ['pine', trees, 768], ['rock', rocks, 512],
-    ] as const) {
-      const pictures = batch(slope, 'PlaneGeometry', textures[kind])
-      expect(pictures.count).toBe(obstacles.length)
-      obstacles.forEach(({ x, s }, i) => {
-        pictures.getMatrixAt(i, matrix)
-        const foot = new T.Vector3(0, -.5 + 12 / pixels, 0).applyMatrix4(matrix)
-        expect(foot.distanceTo(new T.Vector3(x, course.height(s, x), -s))).toBeLessThan(.001)
-        expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)
-      })
-    }
-  } else {
-    const foliage = batch(slope, 'ConeGeometry')
-    expect(foliage.count).toBe(3 * pineCount)
-    expect(batch(slope, 'DodecahedronGeometry').count).toBe(rocks.length)
-    expect(batch(horizon, 'ConeGeometry').count).toBe(38)
-    foliage.getMatrixAt(0, matrix)
-    expect(up.clone().transformDirection(matrix.premultiply(slope.matrixWorld)).distanceTo(up)).toBeLessThan(1e-6)
-  }
+  } else expect(batch(horizon, 'ConeGeometry').count).toBe(38)
 
   const poles: { x: number, y: number, s: number, color: number, width: number, index: number }[] = []
   for (let i = 0; i < boxes.count; i++) {

@@ -171,7 +171,7 @@ it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on 
   const { course } = race
   const host = document.createElement('div')
   const backdrop = new T.Texture()
-  const view = createScene(host, race, { backdrop, pine: null, rock: null, snow: null, ice: null })
+  const view = createScene(host, race, { backdrop, snow: null, ice: null })
   const state = race.racers[0]!.state
   const ray = new T.Raycaster()
   for (const [width, height] of [[1600, 900], [600, 500]] as const) {

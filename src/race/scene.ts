@@ -38,7 +38,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
 
   try {
     host.prepend(renderer.domElement)
-    const { markGate, horizon, drawDistance } = landscape(scene, race.course, textures)
+    const { markGate, horizon, drawDistance } = landscape(scene, race.course, textures, race.seed)
     const effects = createEffects(scene, race)
     const { course } = race
     scene.add(camera)

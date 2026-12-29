@@ -1,7 +1,8 @@
 import * as T from 'three'
 import type { SkierClass } from '../skier'
 import type { RaceTextures } from './art'
-import { EFFECTS, MOUNTAIN as m, TERRAIN, VIEW } from './config'
+import { EFFECTS, MOUNTAIN as m, NATURE, TERRAIN, VIEW } from './config'
+import { createNature, distantTree, treeHeight } from './nature'
 import { createRng } from './rng'
 import type { Course } from './types'
 
@@ -125,7 +126,7 @@ function patch(course: Course, x: number, s: number, width: number, length: numb
   return mesh
 }
 
-export function landscape(scene: T.Scene, course: Course, textures?: RaceTextures) {
+export function landscape(scene: T.Scene, course: Course, textures?: RaceTextures, seed = course.length) {
   const random = createRng(course.length)
   const palette = palettes[course.skierClass]
   scene.background = new T.Color(textures?.backdrop ? palette.fog : 0xb4ddf9)
@@ -181,10 +182,8 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   for (let i = 0; i < fade.count; i++) fade.setXYZW(i, 1, 1, 1, i ? 0 : 1)
   shade.setAttribute('color', fade)
   const shapes = {
-    shade, wood: new T.CylinderGeometry(1, 1, 1, 10), end: new T.IcosahedronGeometry(1, 1),
-    pine: new T.PlaneGeometry(), rock: new T.PlaneGeometry(), forest: new T.ConeGeometry(1, 1, 5),
-    woods: new T.ConeGeometry(1, 1, 3, 1, true), box: new T.BoxGeometry(), cone: new T.ConeGeometry(1, 1, 7),
-    stone: new T.DodecahedronGeometry(1), peak: new T.ConeGeometry(1, 1, 5),
+    shade, woods: distantTree(seed), box: new T.BoxGeometry(),
+    post: new T.CapsuleGeometry(.5, 1, 4, 10).scale(1, .5, 1), peak: new T.ConeGeometry(1, 1, 5),
   }
   const horizon = new T.Group()
   slope.add(horizon)
@@ -242,7 +241,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
       for (let k = 0; k < 3; k++) {
         const h = (9 + random() * 10) * (1 + layer * .18)
         tree.fromBufferAttribute(vertices, i).lerp(along, random() * .65).lerp(down, random() * .45)
-        stamp('woods', color.getHex(), tree.x, tree.y + h * .43, -tree.z, h / 6, h, h / 6)
+        stamp('woods', color.getHex(), tree.x, tree.y - h * .07, -tree.z, h * .9, h, h * .9)
       }
     }
     const ridge = new T.Mesh(geometry, new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide }))
@@ -253,55 +252,37 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     const x = (random() - .5) * 1900
     const s = channel(x) + (random() < .5 ? -1 : 1) * (width(x) + 6 + random() * 49)
     const h = 5 + random() * 11
-    stamp('woods', 0x164761, x, floor + h / 2, s, h / 4, h, h / 4)
+    stamp('woods', 0x164761, x, floor, s, h, h, h)
   }
-  function crown(shape: 'forest' | 'cone', x: number, y: number, s: number, r: number, lower: number, upper: number) {
-    stamp(shape, lower, x, y + 2 * r, s, r, 2.6 * r, r)
-    stamp(shape, upper, x, y + 3 * r, s, .8 * r, 2.4 * r, .8 * r)
-    stamp(shape, snow, x, y + 3.5 * r, s, .62 * r, 1.85 * r, .62 * r)
+  const nature = createNature(slope, seed)
+  /** Stands a tree on the snow with its trunk `r` wide, turned and leaning a little. */
+  function tree(x: number, s: number, r: number, index = nature.choose('tree')) {
+    const { random } = nature
+    const turn = new T.Quaternion().setFromEuler(new T.Euler(
+      (random() - .5) * 2 * NATURE.lean, random() * 2 * Math.PI, (random() - .5) * 2 * NATURE.lean))
+    const stretch = 1 + NATURE.stretch * (2 * random() - 1)
+    nature.add('tree', index, new T.Matrix4().compose(new T.Vector3(x, course.height(s, x), -s), turn,
+      new T.Vector3(r, r * stretch, r)), x - course.center(s))
   }
-  const fir = new T.Color(0x307c70), snowColor = new T.Color(snow)
   const edge = course.halfWidth + TERRAIN.forestGap + TERRAIN.forestDepth + TERRAIN.clearing + valley.forestBuffer
   for (const side of [-1, 1]) {
     for (let s = 0; s < course.length + valley.apron; s += valley.forestSpacing) {
       const offset = T.MathUtils.lerp(edge, m.width, Math.sqrt(random()))
-      const x = course.center(s) + side * offset
       const h = T.MathUtils.lerp(valley.minPine, valley.maxPine, random())
-      // The crown spans .7 to 4.425 radii above the trunk base.
-      const r = h / 3.725
-      const tint = random()
-      const lower = color.setHex(0x155061).lerp(fir, tint).getHex()
-      const upper = color.lerp(snowColor, valley.frost).getHex()
-      crown('forest', x, course.height(s, x) - .7 * r, s, r, lower, upper)
+      const index = nature.choose('tree')
+      tree(course.center(s) + side * offset, s, h / treeHeight(index), index)
     }
-  }
-  const upright = new T.Matrix4()
-  function picture(kind: 'pine' | 'rock', x: number, s: number, r: number) {
-    const pixels = kind === 'pine' ? 768 : 512
-    // Pine foliage spans about 3/4 of its canvas. Rocks fill nearly all of it.
-    const width = 2 * r / (kind === 'pine' ? .75 : .95)
-    const height = width * pixels / 512
-    upright.setPosition(x, course.height(s, x), -s)
-    stamp(kind, 0xffffff, 0, height * (.5 - 12 / pixels), 0, width, height, 1).premultiply(upright)
-  }
-  function pine(x: number, s: number, r: number) {
-    if (textures?.pine) return picture('pine', x, s, r)
-    const y = course.height(s, x)
-    const trunk = r / TERRAIN.crown
-    stamp('wood', 0x493127, x, y + r, s, trunk, 2 * r, trunk)
-    crown('cone', x, y, s, r, 0x155061, 0x26736d)
   }
   for (const side of [-1, 1]) {
     for (let s = -m.markerSpacing; s < course.length + valley.apron; s += m.markerSpacing) {
       const x = course.center(s) + side * course.halfWidth
       const y = course.height(s, x)
       const h = m.markerHeight, w = m.markerWidth
-      stamp('box', navy, x, y + h * .35, s, w, h * .7, w)
-      stamp('box', 0xff5618, x, y + h * .85, s, w * 1.7, h * .3, w * 1.7)
+      stamp('post', navy, x, y + h * .35, s, w, h * .7, w)
+      stamp('post', 0xff5618, x, y + h * .85, s, w * 1.7, h * .3, w * 1.7)
     }
   }
-  const vertical = new T.Vector3(0, 1, 0)
-  for (const { kind, s, x, radius: r, axis, height } of course.obstacles) {
+  for (const { kind, s, x, radius: r, axis } of course.obstacles) {
     const { y, ds, dx } = course.surface(s, x)
     const spread = kind === 'tree' ? TERRAIN.crown * r : 2 * r
     const along = new T.Vector3(axis?.x ?? 1, 0, -(axis?.s ?? 0))
@@ -311,27 +292,30 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     along.normalize()
     const plane = new T.Matrix4().makeBasis(along, normal.clone().cross(along), normal).setPosition(x, y + .045, -s)
     stamp('shade', navy, 0, 0, 0, width, spread, 1).premultiply(plane)
-    if (kind === 'tree') pine(x, s, r * TERRAIN.crown)
-    else if (kind === 'rock') {
-      if (textures?.rock) picture('rock', x, s, r)
-      else stamp('stone', 0x404c65, x, y + .65 * r, s, r, 1.35 * r, r)
-    } else if (axis) {
+    if (kind === 'tree') {
+      tree(x, s, r)
+      continue
+    }
+    const pose = new T.Matrix4()
+    if (axis) {
+      // Lay the log along its solid axis, snow side up, either end first.
+      const flip = nature.random() < .5 ? -1 : 1
       const end = (side: number) => {
         const a = s + side * axis.s, b = x + side * axis.x
-        const h = course.height(a, b) + r
-        stamp('end', 0xb77438, b, h, a, r, r, r)
-        return new T.Vector3(b, h, -a)
+        return new T.Vector3(b, course.height(a, b) + r, -a)
       }
-      const a = end(-1), b = end(1)
-      const direction = b.clone().sub(a)
-      const rotation = new T.Quaternion().setFromUnitVectors(vertical, direction.clone().normalize())
-      const pose = new T.Matrix4().makeRotationFromQuaternion(rotation).setPosition(a.lerp(b, .5))
-      stamp('wood', 0x542716, 0, 0, 0, r, direction.length(), r).premultiply(pose)
+      const a = end(-flip), b = end(flip)
+      const length = a.distanceTo(b)
+      const y = b.clone().sub(a).normalize()
+      const z = normal.clone().addScaledVector(y, -normal.dot(y)).normalize()
+      pose.makeBasis(new T.Vector3().crossVectors(y, z), y, z).setPosition(a.lerp(b, .5))
+        .scale(new T.Vector3(r, length / 2 / NATURE.log, r))
     } else {
-      stamp('wood', 0x522719, x, y + (height - r) / 2, s, r, height + r, r)
-      stamp('wood', 0xda9650, x, y + height, s, .9 * r, .03, .9 * r)
+      pose.makeRotationY(nature.random() * 2 * Math.PI).setPosition(x, y, -s).scale(new T.Vector3(r, r, r))
     }
+    nature.add(kind, nature.choose(kind), pose, x - course.center(s))
   }
+  nature.finish()
   for (const p of course.features) {
     if (p.kind !== 'drop') continue
     const lip = patch(course, p.x, p.s - p.length / 2, p.width, m.lipStripe, new T.MeshBasicMaterial({ color: 0x1676bb }))
@@ -359,7 +343,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   highlight.name = 'gate-arrows'
   slope.add(highlight)
   for (let i = 0; i < 2; i++) {
-    const arrow = new T.Mesh(new T.ConeGeometry(.65, 1.3, 4), new T.MeshBasicMaterial({ color: gold }))
+    const arrow = new T.Mesh(new T.ConeGeometry(.65, 1.3, 24), new T.MeshBasicMaterial({ color: gold }))
     arrow.rotation.z = Math.PI
     highlight.add(arrow)
   }
@@ -396,10 +380,8 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   for (const [shape, batch] of batches) {
     const material = shape === 'shade'
       ? new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .45, depthWrite: false })
-      : shape === 'woods' ? new T.MeshBasicMaterial({ fog: false })
-      : shape === 'pine' || shape === 'rock'
-        ? new T.MeshBasicMaterial({ map: textures![shape], alphaTest: .5 })
-        : new T.MeshLambertMaterial({ fog: shape !== 'peak', depthWrite: shape !== 'peak', flatShading: true })
+      : shape === 'woods' ? new T.MeshBasicMaterial({ vertexColors: true, fog: false })
+      : new T.MeshLambertMaterial({ fog: shape !== 'peak', depthWrite: shape !== 'peak', flatShading: shape !== 'post' })
     const mesh = new T.InstancedMesh(shapes[shape], material, batch.length)
     mesh.name = shape
     if (shape !== 'peak' && shape !== 'woods') {
@@ -418,6 +400,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   }
   for (const key of Object.keys(shapes) as Shape[]) if (!batches.has(key)) shapes[key].dispose()
   function drawDistance(s: number) {
+    nature.move(s)
     for (const { mesh, stations } of ranges) {
       while (mesh.count && stations[mesh.count - 1]! > s + m.draw) mesh.count--
       while (mesh.count < stations.length && stations[mesh.count]! <= s + m.draw) mesh.count++
