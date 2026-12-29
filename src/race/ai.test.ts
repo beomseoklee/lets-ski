@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
+import { createTerrain } from './terrain'
 import {
   aiInput, CLASSES, createDriver, createOpponents, createRace, generateCourse, getHandling, initialState,
   stepRace, stepRacer, STEP, TIME_LIMIT, type Course, type Driver, type Handling,
@@ -40,9 +41,10 @@ it.each(SKIER_CLASSES)('checks starter performance and upgrades on %s', level =>
     const trained = simulate(course, handling(90), createDriver(level, course, seed + 1000), player.state).time
     const drop = -course.height(course.length, course.center(course.length))
     const pitch = Math.atan(drop / course.length) * 180 / Math.PI
+    const base = createTerrain(level, seed)
     let peak = 0
     for (let s = 0; s < course.length; s++) {
-      const slope = course.height(s, course.center(s)) - course.height(s + 1, course.center(s + 1))
+      const slope = base.height(s, course.center(s)) - base.height(s + 1, course.center(s + 1))
       peak = Math.max(peak, Math.atan(slope) * 180 / Math.PI)
     }
     const solids = course.obstacles.filter(o => Math.abs(o.x - course.center(o.s)) < course.halfWidth).length
@@ -57,8 +59,12 @@ it.each(SKIER_CLASSES)('checks starter performance and upgrades on %s', level =>
   const hits = mean(field.map(r => r.hits))
   expect(Math.abs(mean(results.map(r => r.pitch)) - CLASSES[level].slope)).toBeLessThan(1)
   expect(Math.abs(Math.max(...results.map(r => r.peak)) - CLASSES[level].steepest)).toBeLessThan(1)
-  expect(duration).toBeGreaterThan(.2)
-  expect(duration).toBeLessThan(.8)
+  if (level === 'beginner' || level === 'intermediate') {
+    expect(duration).toBeLessThan(.2)
+  } else {
+    expect(duration).toBeGreaterThan(.2)
+    expect(duration).toBeLessThan(.8)
+  }
   expect(hits).toBeLessThan(.25)
   expect(mean(field.map(r => r.missed))).toBeLessThan(.5)
   console.log(level, {

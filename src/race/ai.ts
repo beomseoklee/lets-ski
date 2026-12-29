@@ -74,7 +74,7 @@ export function aiInput(state: RacerState, handling: Handling, course: Course, d
     const p = course.features[i]!
     const gap = p.s - s
     if (gap > end) break
-    if (gap < p.length / 2 || p.kind === 'narrow' || (p.kind === 'ramp' && driver.skill > .9)) continue
+    if (gap < p.length / 2 || p.kind === 'narrow' || (p.kind === 'drop' && driver.skill > .9)) continue
     const offset = p.x - x
     const detour = p.width / 2 - Math.abs(offset - gap * direct)
     if (detour > 0 && detour < driver.skill * d.margin && gap > vs * d.entry)

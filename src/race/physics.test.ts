@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { addRelief } from './terrain'
-import { CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
+import { CLASSES, CONTACT, fall, findImpact, TERRAIN, aiInput, createDriver, generateCourse, getHandling, initialState, MOTION as m, MISS_SPEED, MISS_SLOW, STEP, stepRacer, TIME_LIMIT } from './index'
 
 function plane(pitch: number) {
   const ds = -Math.tan(pitch * Math.PI / 180)
@@ -137,10 +137,13 @@ it('carves tighter with training, loses speed across the hill and recentres on r
   expect(Math.abs(expert.heading)).toBeLessThan(.01)
 })
 
-it('leaves a roll, cannot brake or edge in flight and records normal impact only at touchdown', () => {
+it('leaves a drop, cannot brake or edge in flight and records normal impact only at touchdown', () => {
   const track = { ...generateCourse('advanced', 28), obstacles: [], gates: [], ice: [] }
   const strong = getHandling(getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60, strength: 60 }))
-  let state = initialState()
+  const p = track.features.find(p => p.kind === 'drop')!
+  const s = p.s - p.length / 2
+  const { y, ds } = track.surface(s, p.x)
+  let state = { ...initialState(), s, x: p.x, y, vs: 22, vy: 22 * ds, speed: 22 * Math.hypot(1, ds) }
   while (!state.airborne && !state.finishTime && state.elapsed < TIME_LIMIT) state = stepRacer(state, idle, strong, track)
   expect(state.airborne).toBe(true)
   const takeoff = state
@@ -215,7 +218,7 @@ it('sweeps along an angled log including the round ends and clears low wood in f
   }
 })
 
-it.each(['ramp', 'moguls'])('launches from %s and lands in the reserved distance', kind => {
+it.each(['drop', 'moguls'])('launches from %s and lands in the reserved distance', kind => {
   const feature = generateCourse('master', 12).features.find(p => p.kind === kind)!
   const p = { ...feature, x: 0, s: 20 }
   const track = { ...course, ...addRelief(course, [p]), features: [p] }
@@ -295,4 +298,59 @@ it('clears a solid immediately when landing inside its footprint', () => {
   expect(next.airborne).toBe(false)
   expect(next.impact?.obstacle).toBe(log)
   expect(findImpact(next, next, track)).toBeNull()
+})
+
+it.each(SKIER_CLASSES)('keeps moving without input after falls and misses on %s', level => {
+  let misses = 0, falls = 0, slowest = 0
+  for (let seed = 0; seed < 40; seed++) {
+    const track = generateCourse(level, seed)
+    for (const n of [0, 10]) {
+      const handling = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
+      let state = initialState()
+      while (state.finishTime === null && state.elapsed < TIME_LIMIT) {
+        const next = stepRacer(state, idle, handling, track, STEP, seed)
+        if (!state.fall && next.s <= state.s) throw Error('Stall at ' + state.s)
+        state = next
+      }
+      misses += state.missed
+      falls += state.falls
+      slowest = Math.max(slowest, state.elapsed)
+      expect(state.finishTime, 'seed ' + seed + ' s ' + state.s).not.toBeNull()
+    }
+  }
+  console.log(level, { slowest, misses, falls })
+  expect(misses).toBeGreaterThan(0)
+  expect(falls).toBeGreaterThan(0)
+})
+
+it.each(['advanced', 'expert', 'master'] as const)('gives real air at %s speed but rolls over the lip slowly', level => {
+  const speed = CLASSES[level].speed
+  const handling = getHandling(getControlProfile({ speed: 90, turning: 90, balance: 90, stamina: 90, strength: 90 }))
+  let shortest = Infinity
+  for (let seed = 0; seed < 40; seed++) {
+    const track = generateCourse(level, seed)
+    for (const p of track.features) {
+      if (p.kind !== 'drop') continue
+      const lip = p.s - p.length / 2
+      for (const approach of [0, .1, .2, .3, .4]) {
+        const s = lip - approach
+        const { y, ds } = track.surface(s, p.x)
+        for (const v of [5, speed]) {
+          const vs = v / Math.hypot(1, ds)
+          let state = { ...initialState(), speed: v, vs, s, x: p.x, y, vy: vs * ds }
+          let air = 0
+          while (state.s < lip + TERRAIN.dropFace || state.airborne) {
+            if (state.elapsed > 3) throw Error('Failed to clear drop at ' + lip)
+            state = stepRacer(state, idle, handling, track)
+            if (state.airborne) air++
+          }
+          if (v === speed) shortest = Math.min(shortest, air * STEP)
+          else expect(air).toBe(0)
+        }
+      }
+    }
+  }
+  console.log(level, { shortest })
+  expect(shortest).toBeLessThan(1)
+  expect(shortest).toBeGreaterThanOrEqual(.3)
 })

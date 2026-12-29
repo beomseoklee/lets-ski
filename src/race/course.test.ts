@@ -54,11 +54,11 @@ it.each(SKIER_CLASSES)('keeps a turnable, visible corridor from all eight lanes 
     })).toBe(true)
     const ends = (s: number, r: number) => s - r >= t.start && s + r <= length - t.clear
     expect(features.every(p => ends(p.s, p.length / 2))).toBe(true)
-    const ramps = features.filter(p => p.kind === 'ramp')
+    const drops = features.filter(p => p.kind === 'drop')
     expect(obstacles.every(o => {
       const r = o.radius + Math.abs(o.axis?.s ?? 0)
       return o.solid && o.height > 0 && o.hardness > 0 && ends(o.s, r)
-        && ramps.every(p => o.s + r < p.s - p.length / 2 || o.s - r > p.s + p.length / 2 + t.landing)
+        && drops.every(p => o.s + r < p.s - p.length / 2 - t.approach || o.s - r > p.s + p.length / 2 + t.landing)
         && gates.every(g => Math.abs(o.s - g.s) > r || Math.abs(o.x - g.x) > g.width / 2 + o.radius + (o.axis?.x ?? 0))
     })).toBe(true)
     const span = c.reaction * c.speed

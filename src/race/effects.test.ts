@@ -191,11 +191,14 @@ it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on 
       const sky = scene.getObjectByName('skyline')!
       const ridges = scene.getObjectsByProperty('name', 'foothills') as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[]
       expect(ridges).toHaveLength(4)
+      const floor = scene.getObjectByName('valley')!.position.y
+      const finish = course.height(course.length, course.center(course.length))
       for (const ridge of ridges) {
         expect(ridge.material.fog).toBe(false)
         expect(ridge.matrixWorld.equals(new T.Matrix4())).toBe(true)
+        ridge.geometry.computeBoundingBox()
+        expect(ridge.geometry.boundingBox!.max.y).toBeLessThan(finish)
       }
-      const floor = scene.getObjectByName('valley')!.position.y
       const outer = ridges.at(-1)!
       const vertices = outer.geometry.getAttribute('position')
       // The outer crest must have painted mountains behind it across the full view.

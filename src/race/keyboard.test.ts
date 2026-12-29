@@ -154,7 +154,7 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   const { passes, playerSkierFalls, ...opponents } = ai
   results[level] = {
     ...Object.fromEntries(Object.entries(opponents).map(([key, value]) => [key, +(value / starts).toFixed(3)])),
-    podium: podiums / count, playerFalls: falls / count, passes: passes / count,
+    ability, place: places / count, podium: podiums / count, playerFalls: falls / count, passes: passes / count,
     skierFallsPerPass: +(playerSkierFalls / passes).toFixed(3), time: +(controlled.time / count).toFixed(2),
   }
   expect(ai.finishes).toBe(starts)

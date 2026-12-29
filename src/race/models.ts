@@ -130,14 +130,14 @@ const palettes = {
   master: { fog: 0xc6dcf6, sky: 0xa4cdff, sun: 0xebf6ff },
 }
 
-function skyline(map: T.Texture, floor: number) {
+function skyline(map: T.Texture) {
   const radius = VIEW.skyDistance
   const height = radius * VIEW.skyHeight
   // Crop the painted trees. Stretch the lowest mountain faces behind the outer ridge.
   const geometry = grid(97, 3, (i, j) => {
     const angle = Math.PI * (i / 96 - .5)
     const v = [valley.crop, .34, 2][j]!
-    const y = j ? height * (v - valley.crop) + floor * .32 : floor * 1.6
+    const y = j ? height * (v - VIEW.treeLine) : -radius
     const u = .5 + angle * radius / (height * 2048 / 683)
     return [radius * Math.sin(angle), y, -radius * Math.cos(angle), u, v]
   })
@@ -175,7 +175,7 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
   const sides = [edge + 3, edge + 8, edge + 14, edge + 22, 55, 85, m.width, 160, m.ridge, valley.flank]
   const bands = [...sides.map(x => -x).reverse(), ...Array.from({ length: 4 * edge + 1 }, (_, i) => i / 2 - edge), ...sides]
   const material = new T.MeshLambertMaterial({ map, vertexColors: true, flatShading: true })
-  const end = course.length + valley.runout
+  const end = course.length + m.beyond
   for (let start = -32; start < end; start += m.chunk) {
     const patches = course.features.filter(p => p.height && Math.abs(p.s - start - m.chunk / 2) < (m.chunk + p.length) / 2)
     const geometry = grid(bands.length, Math.min(m.chunk, end - start) + 1, (i, j) => {
@@ -186,9 +186,7 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
       const lip = course.height(s, flank ? course.center(s) + Math.sign(offset) * m.width : x)
       const y = T.MathUtils.lerp(lip, floor - 1, Math.max(flank, runout))
       const p = patches.find(p => Math.abs(x - p.x) < p.width / 2 && Math.abs(s - p.s) < p.length / 2)
-      if (p?.kind === 'ramp' && Math.abs(s - p.s - p.length / 4) < .6)
-        return [x, y, -s, x / m.snowTile, s / m.snowTile, .05, .33, .72]
-      const light = outside ? .88 : p ? .76 : s % m.grooming ? 1 : .935
+      const light = outside ? .88 : p ? .76 : offset % m.grooming ? 1 : .935
       return [x, y, -s, x / m.snowTile, s / m.snowTile, light * 1.22, light * 1.18, p ? 1.13 : light * 1.13]
     })
     const mesh = new T.Mesh(geometry, material)
@@ -265,15 +263,15 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     batch.push({ matrix, color: new T.Color(color) })
     return matrix
   }
-  if (textures?.backdrop) horizon.add(skyline(textures.backdrop, floor))
+  if (textures?.backdrop) horizon.add(skyline(textures.backdrop))
   for (let i = -9; i <= 9; i++) {
     const height = 27 + random() * 23
     const distance = 192 + random() * 25
     if (textures?.backdrop) continue
-    stamp('peak', 0x96b7d9, i * 24, height / 2 - 12, distance, 54, height, 34)
-    stamp('peak', snow, i * 24, height * .85 - 12, distance, 16.5, height * .3, 10.5)
+    stamp('peak', 0x96b7d9, i * 24, height / 2 - m.peakBase, distance, 54, height, 34)
+    stamp('peak', snow, i * 24, height * .85 - m.peakBase, distance, 16.5, height * .3, 10.5)
   }
-  // Wrap each ridge around the runout and continue it uphill on both sides.
+  // Keep the opposite slopes low in the basin.
   const shadowBlue = new T.Color(0x508edc)
   const haze = new T.Color(palette.fog)
   const color = new T.Color()
@@ -282,8 +280,8 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     const flank = Math.ceil((course.length + valley.apron + 100) / step)
     const columns = 2 * flank + 65
     const groves: number[] = []
-    const mist = .09 + layer * .19
-    const height = range * valley.relief[layer]! * (.5 + .5 * Math.min(1, -floor / valley.fullRelief))
+    const mist = valley.mist + layer * valley.mistStep
+    const height = range * valley.relief[layer]!
     const geometry = grid(columns, 7, (i, j) => {
       const arc = T.MathUtils.clamp(i - flank, 0, 64)
       const angle = Math.PI * (arc / 64 - .5)
@@ -294,7 +292,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
       const crest = 1 - Math.abs(j - 3) / 3
       const wave = Math.sin(i * .31 + layer * 5) + .55 * Math.cos(i * .73 + layer)
       const relief = height * (1.08 + .42 * wave + random() * .32)
-      const y = floor - 2 + crest * (relief + Math.max(0, uphill - valley.apron) * (-floor / course.length) * .82)
+      const y = floor - 2 + crest * relief
       const forest = j > 0 && j <= 3 && Math.sin(i * .54 + j * .8 + layer) + random() > 1
       color.setHex(forest ? 0x255b69 : 0x95bcdb)
         .lerp(shadowBlue, (1 - crest) * valley.shadowTint)
@@ -400,6 +398,12 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
       stamp('wood', 0x522719, x, y + (height - r) / 2, s, r, height + r, r)
       stamp('wood', 0xda9650, x, y + height, s, .9 * r, .03, .9 * r)
     }
+  }
+  for (const p of course.features) {
+    if (p.kind !== 'drop') continue
+    const lip = patch(course, p.x, p.s - p.length / 2, p.width, m.lipStripe, new T.MeshBasicMaterial({ color: 0x1676bb }))
+    lip.name = 'drop'
+    slope.add(lip)
   }
   const ice = new T.MeshBasicMaterial({ color: 0x80daff, map: textures?.ice ?? null, polygonOffset: true, polygonOffsetFactor: -1 })
   for (const p of course.ice) {

@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { MOUNTAIN, TERRAIN, VIEW } from './config'
-import { generateCourse } from './course'
+import { CLASSES, MOUNTAIN, TERRAIN, VIEW } from './config'
+import { generateCourse, racingLine } from './course'
 import { landscape, skier } from './models'
 import { createRace, stepRace } from './race'
 import { createScene } from './scene'
@@ -117,6 +117,14 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
       expect(positions.getY(i) - y).toBeCloseTo(.025, 3)
     }
   }
+  const drops = course.features.filter(p => p.kind === 'drop')
+  const lips = slope.getObjectsByProperty('name', 'drop') as T.Mesh[]
+  expect(lips).toHaveLength(drops.length)
+  lips.forEach((mesh, i) => {
+    const p = drops[i]!
+    const points = mesh.geometry.getAttribute('position')
+    expect(-(points.getZ(0) + points.getZ(points.count - 1)) / 2).toBeCloseTo(p.s - p.length / 2, 3)
+  })
   const boxes = batch(slope, 'BoxGeometry')
   const rocks = course.obstacles.filter(o => o.kind === 'rock')
   const trees = course.obstacles.filter(o => o.kind === 'tree')
@@ -397,4 +405,63 @@ it('tumbles around the hips, lies prone and pushes up without rolling the chase 
   view.draw(race, race, 1, 1 / 60)
   expect(shadow.material.opacity).toBeGreaterThan(faded)
   view.dispose()
+})
+
+it.each(SKIER_CLASSES)('looks down on the next 250 m and sees the next flags on %s', skierClass => {
+  const { slope, speed } = CLASSES[skierClass]
+  const point = new T.Vector3()
+  let depression = Infinity, clearance = Infinity, skyGap = Infinity
+  for (const seed of [3, 17, 38]) {
+    const race = createRace({ skierClass, seed, playerName: 'Ada',
+      playerProfile: getControlProfile({ speed: 60, turning: 60, balance: 60, stamina: 60, strength: 60 }) })
+    const { course } = race
+    const host = document.createElement('div')
+    Object.defineProperties(host, { clientWidth: { value: 1600 }, clientHeight: { value: 900 } })
+    const view = createScene(host, race)
+    view.resize()
+    const state = race.racers[0]!.state
+    let pitch = 0
+    for (let s = 0; s <= course.length; s += 5) {
+      const x = racingLine(course, s)
+      Object.assign(state, { x, s, y: course.height(s, x), speed, edge: .75 })
+      view.draw(race, race, 1, 1)
+      const camera = render.mock.lastCall![1]
+      camera.updateMatrixWorld()
+      const eye = camera.position
+      if (!s) pitch = camera.rotation.x
+      if (camera.rotation.x !== pitch) throw Error('Pitch changed at ' + s)
+      const up = new T.Vector3(0, 1, 0).transformDirection(camera.matrixWorldInverse)
+      const scale = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+      for (let d = 1; d <= 250; d++) {
+        const mid = course.center(s + d)
+        for (const offset of [-course.halfWidth, 0, course.halfWidth]) {
+          const a = mid + offset, y = course.height(s + d, a)
+          if (!offset && d >= 15)
+            depression = Math.min(depression, (eye.y - y) / Math.hypot(a - eye.x, s + d + eye.z))
+          point.set(a, y, -s - d).project(camera)
+          // A horizontal ray is perpendicular to world up, even with camera roll.
+          const horizon = (up.z / scale - up.x * point.x * camera.aspect) / up.y
+          skyGap = Math.min(skyGap, horizon - point.y)
+        }
+      }
+      const gate = course.gates.find(g => g.s > s) ?? { s: course.length, x: course.center(course.length), width: 0 }
+      for (const side of [-1, 1]) {
+        const pole = gate.x + side * gate.width / 2
+        const y = course.height(gate.s, pole)
+        point.set(pole, y, -gate.s).project(camera)
+        if (Math.max(Math.abs(point.x), Math.abs(point.y)) >= 1) throw Error('Off screen at ' + s)
+        const span = gate.s + eye.z
+        for (let d = .5; d <= span - .5; d += .5) {
+          const snow = course.height(d - eye.z, eye.x + (pole - eye.x) * d / span)
+          clearance = Math.min(clearance, eye.y + (y - eye.y) * d / span - snow)
+        }
+      }
+    }
+    view.dispose()
+    render.mockClear()
+  }
+  console.log(skierClass, { depression: T.MathUtils.radToDeg(Math.atan(depression)), clearance, skyGap })
+  expect(depression).toBeGreaterThanOrEqual(Math.tan(T.MathUtils.degToRad(slope / 2)))
+  expect(skyGap).toBeGreaterThan(0)
+  expect(clearance).toBeGreaterThan(0)
 })

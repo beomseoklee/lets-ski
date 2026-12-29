@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { RaceTextures } from './art'
-import { OPPONENTS, START_SPACING, VIEW as v } from './config'
+import { CLASSES, OPPONENTS, START_SPACING, VIEW as v } from './config'
 import { createEffects } from './effects'
 import { landscape, skier } from './models'
 import type { Race } from './types'
@@ -39,7 +39,9 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     scene.add(camera)
     camera.position.x = race.racers[0]!.state.x
     camera.rotation.order = 'YXZ'
-    let lift = v.above
+    const pitch = Math.min(CLASSES[course.skierClass].slope + v.tilt, v.fov / 2 - v.horizonMargin)
+    camera.rotation.x = -T.MathUtils.degToRad(pitch)
+    const lift = Math.tan(T.MathUtils.degToRad(pitch + v.framing))
     const models = race.racers.map(({ id }) => {
       const model = skier(id)
       model.shadow.name = 'shadow-' + id
@@ -126,24 +128,14 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       const trail = player.x - bend * distance
       pos.x = trail + T.MathUtils.clamp(damp(pos.x - trail, 0, v.follow, dt), -v.lateralLag, v.lateralLag)
       pos.z = player.z + distance
-      const ground = course.height(-pos.z, pos.x)
+      pos.y = player.y + distance * lift
       const speed = Math.min(1, state.speed / v.fast)
-      camera.fov = reducedMotion?.matches ? v.fov : damp(camera.fov, v.fov + v.boost * speed, v.pitchResponse, dt)
+      camera.fov = reducedMotion?.matches ? v.fov : damp(camera.fov, v.fov + v.boost * speed, v.viewResponse, dt)
       camera.updateProjectionMatrix()
-      const maxPitch = degToRad(camera.fov / 2 - v.horizonMargin)
-      const maxLift = distance * Math.tan(maxPitch + degToRad(v.framing))
-      const above = Math.max(ground - player.y, 0) + v.above + (distance - v.back) * .35
-      lift = start === 1 ? above : damp(lift, Math.min(above, maxLift), v.follow, dt)
-      pos.y = Math.max(ground + v.clearance, player.y + lift)
-      const target = course.height(s + v.look, player.x + bend * v.look)
-      const pitch = Math.atan2(pos.y - target, (distance + v.look) * Math.hypot(1, bend))
-      // Reserve sky even when the slope itself exceeds half the vertical field of view.
-      const down = Math.min(pitch, maxPitch)
-      camera.rotation.x = start === 1 ? -down : damp(camera.rotation.x, -down, v.pitchResponse, dt)
       camera.rotation.y = damp(camera.rotation.y, -Math.atan(bend), v.follow, dt)
       camera.rotation.z = reducedMotion?.matches ? 0 :
-        damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.pitchResponse, dt)
-      horizon.position.set(pos.x, textures?.backdrop ? 0 : pos.y, pos.z)
+        damp(camera.rotation.z, -state.edge * speed * degToRad(v.roll), v.viewResponse, dt)
+      horizon.position.copy(pos)
       horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
       effects.draw(pos, state, !!reducedMotion?.matches)
       updateOverlap(current)
