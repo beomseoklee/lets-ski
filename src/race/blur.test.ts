@@ -114,8 +114,41 @@ it('renders directly during countdown, pause, reduced motion, finish and results
   view.dispose()
 })
 
-it('centres on the skier, clears the way ahead smoothly and protects a close rival and both flags', () => {
-  const { race, state, draw, view } = setup()
+it('masks only the player meshes, and only in the blur target', () => {
+  const { state, draw, view } = setup()
+  const alphas: [boolean, T.BlendingDstFactor | null][] = []
+  let blurring = false
+  renderer.setRenderTarget.mockImplementation(target => { blurring = !!target })
+  renderer.render.mockImplementation(object => {
+    const body = object.getObjectByName('skier-0')?.getObjectByProperty('isMesh', true) as T.Mesh | undefined
+    if (body) alphas.push([blurring, (body.material as T.Material).blendDstAlpha])
+  })
+  for (const protection of [0, 1, 0]) {
+    state.protection = protection
+    draw()
+    const scene = renderer.render.mock.calls[0]![0]
+    const parts = new Set(scene.getObjectByName('skier-0')!.getObjectsByProperty('isMesh', true))
+    expect(parts.size).toBeGreaterThan(0)
+    scene.traverse(child => {
+      if (!(child instanceof T.Mesh)) return
+      for (const material of [child.material].flat() as T.Material[]) {
+        if (parts.has(child)) {
+          expect(material).toMatchObject({
+            transparent: protection > 0, blending: T.CustomBlending, blendEquation: T.AddEquation,
+            blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor,
+          })
+        } else expect(material.blending).not.toBe(T.CustomBlending)
+      }
+    })
+    // A cleared canvas alpha would let the page show through the skier.
+    draw(0, true)
+    expect(alphas.splice(0)).toEqual([[true, T.ZeroFactor], [false, T.OneFactor]])
+  }
+  view.dispose()
+})
+
+it('tracks the skier immediately and smooths the velocity path', () => {
+  const { state, draw, view } = setup()
   draw()
   const [[scene, camera], [mesh]] = renderer.render.mock.calls as [[T.Scene, T.Camera], [T.Mesh<T.BufferGeometry, T.ShaderMaterial>]]
   scene.updateMatrixWorld()
@@ -132,18 +165,6 @@ it('centres on the skier, clears the way ahead smoothly and protects a close riv
   const aim = new T.Vector3(state.vx, state.vy, -state.vs).setLength(BLUR.look).add(player.position).project(camera)
   expect(path.x).toBeCloseTo(aim.x, 3)
   expect(path.y).toBeCloseTo(aim.y, 3)
-  const boxes: T.Vector4[] = uniforms.boxes!.value
-  expect(uniforms.count!.value).toBe(3)
-  function inside(i: number, point: T.Vector3) {
-    const box: T.Vector4 = i < 0 ? uniforms.body!.value : boxes[i]!
-    const { x, y } = point.project(camera)
-    expect(x >= box.x && x <= box.z && y >= box.y && y <= box.w).toBe(true)
-  }
-  inside(-1, player.position.clone())
-  inside(0, scene.getObjectByName('skier-1')!.position.clone())
-  const gate = race.course.gates[0]!
-  for (const [i, x] of [gate.x - gate.width / 2, gate.x + gate.width / 2].entries())
-    inside(i + 1, new T.Vector3(x, race.course.height(gate.s, x) + 4, -gate.s))
   const before = path.x
   state.vx *= -1
   draw(STEP)
@@ -158,12 +179,6 @@ it('centres on the skier, clears the way ahead smoothly and protects a close riv
   expect(Math.abs(player.position.clone().project(camera).x)).toBeGreaterThan(.1)
   // No lag as the skier crosses the screen.
   centred()
-  player.traverse(child => {
-    if (!(child instanceof T.Mesh)) return
-    const vertices = child.geometry.getAttribute('position')
-    for (let i = 0; i < vertices.count; i++)
-      inside(-1, new T.Vector3().fromBufferAttribute(vertices, i).applyMatrix4(child.matrixWorld))
-  })
   view.dispose()
 })
 

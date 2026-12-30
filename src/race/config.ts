@@ -231,15 +231,11 @@ export const EFFECTS = {
 // GUESS speed ratios to class approach speed, strength as a fraction of the distance to the skier.
 // Screen distances are in half-heights of the view.
 export const BLUR = {
-  start: .7, full: 1.1, strength: .07, near: .32, // extra distance, so streaks show beside the skier
+  start: .7, full: 1.1, strength: .07, near: .5, // extra distance, so streaks show beside the skier
   reach: .8, // distance where streaks stop growing
   fade: .4, stop: .26, // seconds for a full change
   look: 45, response: 8, // metres of clearer path along velocity, damping in 1/s
-  body: .03, ring: .3, // fully sharp gap around the skier, fade to full blur
   path: .1, pathFade: .28, pathKeep: .3, // half width, soft edge, blur left on the path
-  behind: 4, // metres uphill to protect passing rivals
-  feather: .16, margin: .3, // extra silhouette padding in projected skier heights
-  flag: 1.4, arrow: 5, // metres either side of each post and above the snow
 }
 
 // GUESS ice outlines, in shares of the mean radius unless noted.

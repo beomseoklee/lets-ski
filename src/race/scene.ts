@@ -20,9 +20,9 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
   const renderer = new T.WebGLRenderer({ antialias: true })
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(undefined, 1, .1, v.far)
-  const blur = createBlur(renderer, scene, camera)
+  let blur: ReturnType<typeof createBlur> | undefined
   function dispose() {
-    blur.dispose()
+    blur?.dispose()
     scene.traverse(object => {
       if (!(object instanceof T.Mesh || object instanceof T.Points || object instanceof T.Line)) return
       if (object instanceof T.InstancedMesh) object.dispose()
@@ -53,6 +53,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       scene.add(model.root, model.shadow)
       return { ...model, bounds: new T.Box3() }
     })
+    blur = createBlur(renderer, scene, camera, models[0]!.body.material)
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     const projection = new T.Matrix4()
     // Project the skier silhouettes in world coordinates, ignoring depth for overlap.
@@ -148,7 +149,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
       effects.draw(pos, !!reducedMotion?.matches)
       updateOverlap(current)
-      blur.draw(current, models, projection, dt, paused || !!reducedMotion?.matches)
+      blur!.draw(current, models[0]!, projection, dt, paused || !!reducedMotion?.matches)
     }
     return { resize, draw, step: effects.step, dispose }
   } catch (error) {
