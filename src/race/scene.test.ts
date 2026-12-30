@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
-import { CLASSES, FIGURE, MOUNTAIN, TERRAIN, VIEW } from './config'
+import { CLASSES, EFFECTS, FIGURE, MOUNTAIN, TERRAIN, VIEW } from './config'
 import { generateCourse, racingLine } from './course'
 import { iciness } from './ice'
 import { landscape } from './models'
@@ -147,7 +147,7 @@ it.each([true, false])('builds landscape batches and simulated gates with art=%s
     expect(-(points.getZ(0) + points.getZ(points.count - 1)) / 2).toBeCloseTo(p.s - p.length / 2, 3)
   })
   const boxes = batch(slope, 'BoxGeometry')
-  const markers = 2 * (Math.ceil((course.length + 150) / MOUNTAIN.markerSpacing) + 1)
+  const markers = 2 * (Math.ceil((course.length + EFFECTS.valley.apron) / MOUNTAIN.markerSpacing) + 1)
   const finish = 2 + 4 * course.halfWidth
   expect(boxes.count).toBe(6 * course.gates.length + finish)
   expect(batch(slope, 'CapsuleGeometry').count).toBe(2 * markers)

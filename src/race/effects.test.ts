@@ -189,10 +189,9 @@ it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on 
       const ridges = scene.getObjectsByProperty('name', 'foothills') as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[]
       expect(ridges).toHaveLength(4)
       const floor = scene.getObjectByName('valley')!.position.y
-      const finish = course.height(course.length, course.center(course.length))
       // Look through the gully to the water, including from above the finish arch.
-      const water = scene.getObjectByName('river')!
-      const lake = new T.Vector3(0, floor + 1, -course.length - e.valley.river)
+      const water = scene.getObjectByName('lake')!
+      const lake = new T.Vector3(0, floor + 1, -course.length - e.valley.lakeDistance)
       ray.set(camera.position, lake.clone().sub(camera.position).normalize())
       const snow = scene.getObjectsByProperty('name', 'piste').filter(mesh => mesh.visible)
       expect(ray.intersectObjects([water, ...snow, ...ridges])[0]?.object.name).toBe(water.name)
@@ -204,11 +203,11 @@ it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on 
         expect(ridge.material.fog).toBe(false)
         expect(ridge.matrixWorld.equals(new T.Matrix4())).toBe(true)
         ridge.geometry.computeBoundingBox()
-        expect(ridge.geometry.boundingBox!.max.y).toBeLessThan(finish)
+        expect(ridge.geometry.boundingBox!.max.y).toBeLessThan(floor + Math.max(...e.valley.relief) * 1.2)
       }
       const outer = ridges.at(-1)!
       const vertices = outer.geometry.getAttribute('position')
-      // The outer crest must have painted mountains behind it across the full view.
+      // The outer crest must have continuous backdrop coverage across the full view.
       const columns = vertices.count / 7
       const p = new T.Vector3()
       let left = false, right = false
@@ -221,7 +220,7 @@ it.each(SKIER_CLASSES)('overlaps the painted sky with fixed, unfogged ridges on 
         if (p.x < -.75) left = true
         if (p.x > .75) right = true
         const hit = ray.intersectObject(sky)[0]
-        expect(hit?.uv?.y).toBeGreaterThan(e.valley.crop)
+        expect(hit?.uv?.y).toBeGreaterThanOrEqual(e.valley.crop - 1e-6)
         // The lowest central peak across the five paintings is at about v=.43.
         if (Math.abs(p.x) < .2) expect(hit?.uv?.y).toBeLessThan(.4)
       }

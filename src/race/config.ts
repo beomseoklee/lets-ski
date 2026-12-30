@@ -151,7 +151,7 @@ export const DRIVER = {
 
 // GUESS world distances in metres, light intensities in lux, fog density in 1/m.
 export const MOUNTAIN = {
-  chunk: 80, beyond: 300, width: 120, snowTile: 14, valleyDepth: 205,
+  chunk: 80, beyond: 300, width: 120, snowTile: 14, valleyDepth: 40,
   ridge: 215, peakBase: 37, fog: .0031, sun: 3.2, sky: 1.65,
   draw: 520, treeSpacing: 6, markerSpacing: 8, grooming: 3, corduroy: .16, lipStripe: .45,
   markerHeight: 1.9, markerWidth: .16, shadowSoftness: .6,
@@ -212,12 +212,11 @@ export const EFFECTS = {
   snow: { width: 34, height: 26, depth: 28, fall: 1.7, drift: .52, size: .03 },
   detail: { rows: 64, perRow: 6, radius: .045 },
   valley: {
-    ranges: [1520, 2040, 2600, 3320], relief: [90, 122, 150, 180], // crest distances past finish and heights above floor, m
-    haze: .55, river: 970, bank: 40, lake: 115, lakeSpan: 270, field: 74,
-    meander: 70, bendScale: 165, ripple: 22, rippleScale: 62, // amplitudes in m and scales in m/radian
+    ranges: [1520, 2040, 2600, 3320], relief: [70, 115, 170, 240], // crest distances past finish and heights above floor, m
+    haze: .55, lakeDistance: 825, lakeWidth: 310, lakeDepth: 165, // centre and radii, m
     forestSpacing: .85, forestBuffer: 6, minPine: 5.1, maxPine: 10.9,
-    frost: .09, flank: 290, apron: 150,
-    crop: .115, mist: .06, mistStep: .13, // texture crop, colour blend fractions
+    frost: .09, flank: 290, apron: 42, toe: 92,
+    crop: .115, // texture crop
   },
   // GUESS audio gains linear, frequencies in Hz, threshold in dB.
   audio: {
@@ -265,4 +264,10 @@ export const SHOWCASE = {
   boots:  { height: .22, span: .79, pitch: 1.27, angle: .8 },
   poles:  { height: .52, span: 1.54, pitch: .55, angle: .36 },
   skis:   { height: .08, span: 2.18, pitch: 8, angle: .29 },
+}
+
+// GUESS town dimensions and visibility distances in metres.
+export const TOWN = {
+  road: 7,
+  liftSpacing: 44, cableHeight: 13, clear: 400, mist: 1200, limit: .3,
 }
