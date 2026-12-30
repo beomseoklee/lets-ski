@@ -13,7 +13,7 @@ const descriptions: Record<SkierClass, string> = {
   advanced: 'Tighter gates and more rocks.',
   expert: 'Fast bends with little room to drift.',
   master: 'Fast, linked turns through very narrow gates.',
-  olympic: 'The steepest descent and narrowest gates.',
+  olympic: 'The steepest descent, tightest bends and narrowest gates.',
 }
 
 let lastSlope: Slope | undefined

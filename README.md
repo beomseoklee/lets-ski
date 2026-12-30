@@ -32,7 +32,7 @@ All four slopes are open in every class you've unlocked, and they pay the same p
 
 | Slope | What it's like | Stands out for |
 | --- | --- | --- |
-| Whisper Woods | Tight turns between the pines | Most obstacles, and the tightest bends up to Master |
+| Whisper Woods | Tight turns between the pines | The tightest bends and the most obstacles |
 | Blue Glacier | Sweeping bends and wide sheets of ice | The iciest slope |
 | Eagle Face | Steep, rocky and full of drops | The steepest slope |
 | Rumble Run | Moguls and deep ruts | Balance and stamina count more |

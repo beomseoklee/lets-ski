@@ -72,7 +72,7 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
   },
   master: {
     length: 2200, slope: 30, steepest: 38, halfWidth: 13,
-    bend: 38, wavelength: 480,
+    bend: 38, wavelength: 476,
     gateCount: 29, gateWidth: 4.1, gateOffset: 2.3,
     density: 11.5, features: 13, clearance: 2.2, speed: 34, skateSpeed: 17, reaction: 1.4,
     ability: [68, 87], star: 0, skill: .97, error: 1.1, hesitation: .22,
@@ -80,10 +80,10 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
   },
   olympic: {
     length: 2500, slope: 32, steepest: 40, halfWidth: 12.5,
-    bend: 42, wavelength: 530,
-    gateCount: 31, gateWidth: 3.5, gateOffset: 1.85,
+    bend: 42, wavelength: 475,
+    gateCount: 29, gateWidth: 3.5, gateOffset: 1.85,
     density: 13, features: 15, clearance: 2.2, speed: 37, skateSpeed: 19, reaction: 1.4,
-    ability: [75, 91], star: 0, skill: .98, error: 1.1, hesitation: .18,
+    ability: [73, 90], star: 0, skill: .98, error: .6, hesitation: .18,
     prizes: [3200, 2080, 1440, 960, 640, 400, 240, 160], xp: [315, 267, 227, 190, 157, 127, 97, 68],
   },
 }

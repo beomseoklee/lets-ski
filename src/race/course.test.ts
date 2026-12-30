@@ -1,6 +1,6 @@
-import { courseConfig, SLOPES } from './slopes'
+import { courseConfig, SLOPE_CONFIG, SLOPES, type Slope } from './slopes'
 import { expect, it } from 'vitest'
-import { getControlProfile, SKIER_CLASSES } from '../skier'
+import { getControlProfile, SKIER_CLASSES, type SkierClass } from '../skier'
 import { CLASSES, MOTION, TERRAIN as t } from './config'
 import { generateCourse, racingLine, startLanes } from './course'
 import { getHandling, turnRate } from './handling'
@@ -28,6 +28,36 @@ it.each(SLOPES)('narrows the gates with every class on %s', track => {
     for (const g of gates) expect(g.width).toBeLessThanOrEqual(limits[level])
     expect(gates[0]!.width).toBeLessThan(previous)
     previous = gates[0]!.width
+  }
+})
+
+// Mean change of heading per metre along the course centre.
+function curviness(level: SkierClass, track: Slope) {
+  let sum = 0, count = 0
+  for (let seed = 0; seed < 20; seed++) {
+    const { center, length } = generateCourse(level, seed, track)
+    for (let s = 60; s < length - 60; s += 2) {
+      sum += Math.abs(center(s + 2) - 2 * center(s) + center(s - 2)) / 4
+      count++
+    }
+  }
+  return sum / count
+}
+
+it('never eases the bends in a higher class, and matches the ratings', () => {
+  const last = new Map<Slope, number>()
+  for (const level of SKIER_CLASSES) {
+    const bends = SLOPES.map(track => curviness(level, track))
+    const least = Math.min(...bends), most = Math.max(...bends)
+    console.log(level, SLOPES.map((track, i) => track + ' ' + (1000 * bends[i]!).toFixed(2)).join(', '))
+    SLOPES.forEach((track, i) => {
+      const value = bends[i]!, previous = last.get(track) ?? 0
+      expect(value, level + ' ' + track).toBeGreaterThan(previous * (level === 'olympic' ? 1.05 : 1))
+      // One dot for the gentlest slope of the class, five for the curviest.
+      expect(Math.abs(1 + 4 * (value - least) / (most - least) - SLOPE_CONFIG[track].bends)).toBeLessThan(.75)
+      last.set(track, value)
+    })
+    expect(bends[SLOPES.indexOf('forest')]).toBe(most)
   }
 })
 

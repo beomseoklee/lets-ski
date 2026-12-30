@@ -86,7 +86,7 @@ it.each(courses)('descends on the whole $level $track surface, through turns and
         if (surface(s, center(s) + offset).ds > -.05) throw Error('Level run-out at ' + s)
     }
     expect(angle(-height(length, center(length)) / length)).toBeCloseTo(slope, 2)
-    expect(turn).toBeLessThan(.48)
+    expect(turn).toBeLessThan(level === 'olympic' ? .54 : .485)
     expect(right - left).toBeGreaterThan(1.95 * bend)
     expect(angle(peak)).toBeCloseTo(steepest, 1)
   }

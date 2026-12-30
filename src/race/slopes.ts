@@ -35,7 +35,7 @@ interface SlopeConfig {
 export const SLOPE_CONFIG: Record<Slope, SlopeConfig> = {
   forest: {
     name: 'Whisper Woods', sentence: 'Link tight turns between the pines and fallen logs.',
-    steepness: 3, bends: 5, obstacles: 5, ice: 1, note: 'Most obstacles, and the tightest bends up to Master',
+    steepness: 3, bends: 5, obstacles: 5, ice: 1, note: 'The tightest bends and the most obstacles',
     pitch: 0, width: 4.5, bend: 0, wavelength: 1.08, density: .75, trees: 1.6, depth: .35,
     fields: .75, relief: 1, iceWidth: 1, chop: 0, grip: 1, skid: 1.25, tire: 1,
     solids: ['tree', 'tree', 'tree', 'rock', 'stump', 'log'],
@@ -57,7 +57,7 @@ export const SLOPE_CONFIG: Record<Slope, SlopeConfig> = {
   },
   bumps: {
     name: 'Rumble Run', sentence: 'Hold your edges through rows of moguls and deep ruts.',
-    steepness: 3, bends: 3, obstacles: 2, ice: 1, note: 'Balance and stamina count more here',
+    steepness: 3, bends: 4, obstacles: 2, ice: 1, note: 'Balance and stamina count more here',
     pitch: 0, width: 0, bend: 0, wavelength: 1.12, density: .5, trees: .65, depth: 1,
     fields: 1.6, relief: 1.5, iceWidth: 1, chop: .35, grip: 1, skid: 1, tire: 1,
     solids: ['tree', 'rock', 'stump'], kinds: ['moguls', 'ruts', 'moguls', 'ruts', 'ice'],
@@ -67,11 +67,9 @@ export const SLOPE_CONFIG: Record<Slope, SlopeConfig> = {
 export function courseConfig(level: SkierClass, slope: Slope): ClassConfig {
   const c = CLASSES[level], m = SLOPE_CONFIG[slope]
   const bend = c.bend + m.bend
-  // Trees, tight bends and Olympic speed together leave too little time to react, so the bends open up.
-  const ease = level === 'olympic' && slope === 'forest' ? 1.2 : 1
   return {
     ...c, slope: c.slope + m.pitch, steepest: c.steepest + m.pitch,
-    bend, wavelength: Math.max(c.wavelength * m.wavelength * ease, 9 * bend),
+    bend, wavelength: Math.max(c.wavelength * m.wavelength, 9 * bend),
     halfWidth: c.halfWidth + m.width, density: c.density * m.density,
     features: Math.round(c.features * m.fields),
   }
