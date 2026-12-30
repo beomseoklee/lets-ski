@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.set(++serial, cb); return serial })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id) })
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
-  factory.mockImplementation(() => ({ draw: vi.fn(), wear: vi.fn(), dispose: vi.fn() }))
+  factory.mockImplementation(() => ({ draw: vi.fn(), still: vi.fn(), wear: vi.fn(), dispose: vi.fn() }))
 })
 afterEach(() => {
   document.body.replaceChildren()
@@ -33,11 +33,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('shows the original portrait until ready, then restores it on WebGL loss', async () => {
+it('shows only the background until ready and falls back on WebGL loss', async () => {
   const { element } = setup()
   expect(element.getAttribute('role')).toBe('img')
   expect(element.getAttribute('aria-label')).toBe('Sue, Starter skis, Starter boots, Starter poles, Starter suit, Starter helmet')
-  expect(element.querySelector('img')?.src).toContain('skiers/player.png')
+  expect(element.querySelector('img')).toBeNull()
   expect(element.classList.contains('ready')).toBe(false)
   await vi.dynamicImportSettled()
   expect(element.classList.contains('ready')).toBe(true)
@@ -49,7 +49,9 @@ it('shows the original portrait until ready, then restores it on WebGL loss', as
 
 it('keeps the fallback without WebGL and when starting the renderer throws', async () => {
   vi.stubGlobal('WebGL2RenderingContext', undefined)
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
   expect(setup().element.querySelector('img')).toBeTruthy()
+  hidden.mockReturnValue(false)
   await vi.dynamicImportSettled()
   expect(factory).not.toHaveBeenCalled()
   vi.stubGlobal('WebGL2RenderingContext', class {})
@@ -58,6 +60,7 @@ it('keeps the fallback without WebGL and when starting the renderer throws', asy
   await vi.dynamicImportSettled()
   expect(factory).toHaveBeenCalledOnce()
   expect(element.querySelector('canvas')).toBeNull()
+  expect(element.querySelector('img')).toBeTruthy()
   expect(element.classList.contains('ready')).toBe(false)
 })
 
@@ -190,4 +193,17 @@ it('follows saved looks and keeps a bare or helmeted draft in one renderer', asy
   expect(factory).toHaveBeenCalledOnce()
   element.remove()
   expect(dispose).toHaveBeenCalledOnce()
+})
+
+it('removes the fallback when a later draw succeeds', async () => {
+  factory.mockImplementationOnce(() => ({
+    draw() { throw Error('draw') }, still: vi.fn(), wear: vi.fn(), dispose: vi.fn(),
+  }))
+  const { element } = setup()
+  await vi.dynamicImportSettled()
+  expect(element.querySelector('img')?.src).toContain('skiers/player.png')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await vi.dynamicImportSettled()
+  expect(element.querySelector('img')).toBeNull()
+  expect(element.classList.contains('ready')).toBe(true)
 })

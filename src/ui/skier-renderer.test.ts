@@ -5,10 +5,12 @@ import { expect, it, vi } from 'vitest'
 import { createSkierRenderer } from './skier-renderer'
 
 const render = vi.fn<(scene: T.Scene, camera: T.OrthographicCamera) => void>()
+const lost = vi.fn(() => false)
 const release = vi.fn(), lose = vi.fn(), size = vi.fn()
 vi.mock('three', async original => ({
   ...await original<typeof import('three')>(),
   WebGLRenderer: class {
+    getContext() { return { isContextLost: lost } }
     setSize = size
     render = render
     dispose = release
@@ -126,5 +128,56 @@ it('preserves a face turn across edits and helmet toggles and resets on shop cha
   ids.helmet = 'helmet-3'
   expect(show('helmet')).toBe(SHOWCASE.helmet.angle)
   expect(show('boots')).toBe(SHOWCASE.boots.angle)
+  view.dispose()
+})
+
+it.each(['hair-long', 'hair-ponytail', 'hair-curly'] as const)('fits the skier and bare portrait with %s', hair => {
+  const canvas = document.createElement('canvas')
+  const view = createSkierRenderer(canvas)
+  const ids = { helmet: 'helmet-4', skis: 'skis-4', boots: 'boots-4', poles: 'poles-4', suit: 'suit-4' }
+  const look = { ...DEFAULT_LOOK, hair }
+  view.wear(ids, undefined, look)
+  const bounds: Map<string, T.Box3>[] = []
+  render.mockImplementation((scene, camera) => {
+    scene.updateMatrixWorld()
+    camera.updateMatrixWorld()
+    const parts = new Map<string, T.Box3>()
+    scene.traverse(o => {
+      if (!(o instanceof T.Mesh)) return
+      const box = new T.Box3()
+      const vertices = o.geometry.getAttribute('position')
+      for (let i = 0; i < vertices.count; i++) {
+        const point = new T.Vector3().fromBufferAttribute(vertices, i).applyMatrix4(o.matrixWorld).project(camera)
+        box.expandByPoint(point)
+        if (!bounds.length && o.name && o.visible)
+          expect(Math.hypot((1 + point.x) * 304 - 463, point.y * 190), o.name).toBeGreaterThan(127)
+        if (bounds.length && o.name === 'head') expect(Math.hypot(point.x, point.y)).toBeLessThan(.98)
+      }
+      parts.set(o.name, box.union(parts.get(o.name) ?? new T.Box3()))
+    })
+    bounds.push(parts)
+  })
+  expect(view.still(608, 380)).toBe(canvas)
+  expect(size).toHaveBeenLastCalledWith(608, 380, false)
+  view.wear(ids, 'face', look)
+  expect(view.still(250, 250)).toBe(canvas)
+  expect(size).toHaveBeenLastCalledWith(250, 250, false)
+  render.mockReset()
+  expect(bounds[0]!.has('helmet')).toBe(true)
+  expect(bounds).toHaveLength(2)
+  for (const [name, box] of bounds[0]!) {
+    expect(Math.max(-box.min.x, box.max.x, -box.min.y, box.max.y), name).toBeLessThan(1)
+  }
+  expect(bounds[1]!.get('ski')!.max.y).toBeLessThan(-1)
+  expect(bounds[1]!.has('helmet')).toBe(false)
+  expect(bounds[1]!.get('head')!.getSize(new T.Vector3()).y).toBeGreaterThan(.7)
+  view.dispose()
+})
+
+it.each([0, 1])('rejects lost contexts after %i renders', count => {
+  const view = createSkierRenderer(document.createElement('canvas'))
+  for (let i = 0; i < count * 2 - 1; i++) lost.mockReturnValueOnce(false)
+  lost.mockReturnValueOnce(true)
+  expect(() => view.still(608, 380)).toThrow('WebGL context lost')
   view.dispose()
 })
