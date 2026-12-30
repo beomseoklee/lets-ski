@@ -197,6 +197,32 @@ it('connects M and the accessible toggle, remembers mute between races and suspe
   expect(ctx.close).toHaveBeenCalledOnce()
 })
 
+it.each(['leaving', 'finishing'] as const)('stops all sound within a tenth of a second of %s', how => {
+  vi.useFakeTimers()
+  vi.stubGlobal('AudioContext', FakeContext)
+  let frame: FrameRequestCallback | undefined
+  vi.stubGlobal('requestAnimationFrame', vi.fn((next: FrameRequestCallback) => { frame = next; return 1 }))
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const store = createSkierStore(localStorage)
+  const saved = store.create('Ada')
+  if (!saved.ok) throw Error(saved.message)
+  const host = document.createElement('div')
+  document.body.append(host)
+  mountRace(host, {
+    store, skierId: saved.skier.id, skierClass: 'beginner', onExit: vi.fn(), onRaceAgain: vi.fn(),
+    art: { textures: { snow: null, backdrop: null }, dispose: vi.fn() },
+  }, () => ({ draw: vi.fn(), dispose: vi.fn(), resize: vi.fn() }))
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' }))
+  const ctx = FakeContext.instances.at(-1)!
+  expect(ctx.state).toBe('running')
+  if (how === 'leaving') [...host.querySelectorAll('button')].find(b => b.textContent === 'Leave race')!.click()
+  else for (let now = 0; !host.querySelector('.race-results') && now < 400_000; now += 100) frame!(now)
+  expect(host.querySelector('.race-results') !== null).toBe(how === 'finishing')
+  vi.advanceTimersByTime(100)
+  expect(ctx.state).toBe('closed')
+})
+
 it('keeps racing silently without storage, Web Audio, or a working graph', async () => {
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw Error() })
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error() })
