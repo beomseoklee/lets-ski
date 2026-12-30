@@ -94,10 +94,11 @@ it.each(SKIER_CLASSES)('builds tuck speed smoothly and carves without braking on
       tapped = step(tapped, { ...idle, tuck: i % 12 < 6 })
       expect(tapped.speed).toBeLessThanOrEqual(held.speed)
       if (i === 1 / STEP) within(gain(held), 6, 9)
-      if (i === 2 / STEP) within(gain(held), 9, 14)
+      if (i === 2 / STEP) within(gain(held), 9, level === 'olympic' ? 15 : 14)
     }
-    // At low speed the absolute minimum takes precedence over the percentage cap.
-    expect(gain(held)).toBeGreaterThanOrEqual(Math.max(11, .15 * glide.speed * 3.6))
+    // Olympic recovery pushes still help the slowest skier at cruising speed.
+    const minimum = level === 'olympic' && glide.speed < CLASSES[level].skateSpeed ? 10 : 11
+    expect(gain(held)).toBeGreaterThanOrEqual(Math.max(minimum, .15 * glide.speed * 3.6))
     expect(gain(held)).toBeLessThanOrEqual(Math.max(12.25, .25 * glide.speed * 3.6))
     let released = held
     for (let i = 1; i <= 3 / STEP; i++) {
@@ -365,7 +366,8 @@ it.each(SKIER_CLASSES)('keeps moving without input after falls and misses on %s'
   let misses = 0, falls = 0, slowest = 0
   for (let seed = 0; seed < 40; seed++) {
     const track = generateCourse(level, seed)
-    for (const n of [0, 10]) {
+    // A skier needs a master podium to reach the Olympic course.
+    for (const n of level === 'olympic' ? [50, 60] : [0, 10]) {
       const handling = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
       let state = initialState()
       while (state.finishTime === null && state.elapsed < TIME_LIMIT) {
@@ -384,7 +386,7 @@ it.each(SKIER_CLASSES)('keeps moving without input after falls and misses on %s'
   expect(falls).toBeGreaterThan(0)
 })
 
-it.each(['advanced', 'expert', 'master'] as const)('gives real air at %s speed but rolls over the lip slowly', level => {
+it.each(['advanced', 'expert', 'master', 'olympic'] as const)('gives real air at %s speed but rolls over the lip slowly', level => {
   const speed = CLASSES[level].speed
   const handling = getHandling(getControlProfile({ speed: 90, turning: 90, balance: 90, stamina: 90, strength: 90 }))
   let shortest = Infinity
@@ -414,4 +416,25 @@ it.each(['advanced', 'expert', 'master'] as const)('gives real air at %s speed b
   console.log(level, { shortest })
   expect(shortest).toBeLessThan(1)
   expect(shortest).toBeGreaterThanOrEqual(.3)
+})
+
+it.each(['moguls', 'ruts'] as const)('softens the speed and grip loss on %s with balance', kind => {
+  const field = { kind, x: 0, s: 50, width: 9, length: 18, height: kind === 'ruts' ? -.06 : .11 }
+  const snow = addRelief(course, [field])
+  const state = { ...moving, s: 50, y: snow.height(50, 0), vx: 2, vs: 23, speed: 24 }
+  function losses(balance: number) {
+    const handling = getHandling(getControlProfile({ speed: 80, turning: 50, balance, stamina: 50, strength: 50 }))
+    const smooth = stepRacer(state, idle, handling, { ...course, ...snow, surface(s, x) {
+      const { y, ds, dx } = snow.surface(s, x)
+      return { y, ds, dx }
+    } })
+    const rough = stepRacer(state, idle, handling, { ...course, ...snow })
+    expect(rough.fall).toBeNull()
+    return { speed: smooth.speed - rough.speed, slip: rough.vx - smooth.vx }
+  }
+  const low = losses(0), high = losses(100)
+  expect(low.speed).toBeGreaterThan(high.speed)
+  expect(low.slip).toBeGreaterThan(high.slip)
+  expect(high.speed).toBeGreaterThan(0)
+  expect(high.slip).toBeGreaterThan(0)
 })

@@ -9,7 +9,7 @@ Even at $10 per finish, fifteen races pay for your first $150 coaching session.
 
 ## How to race
 
-Open **Compete** in a WebGL 2 browser and pick an unlocked class. Try on gear in **Buy** to see how it changes your skier, and look for the orange ring under you on the slope. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course. The lowest total time wins.
+Open **Compete** in a WebGL 2 browser and pick an unlocked class, then one of its four slopes. Try on gear in **Buy** to see how it changes your skier, and look for the orange ring under you on the slope. You and seven computer skiers line up in shuffled lanes and start together when the countdown ends. Everyone races the same course down to the ski town. The lowest total time wins.
 
 Ski between the flags marked with yellow arrows. Missing a gate doesn't slow you down, but adds 3 seconds to your total time. The skier who crosses the line first can still lose. Your place during the race already counts penalties, and equal totals go to whoever crossed first. Ice reduces grip, and moguls and ruts can throw you off balance. Blue stripes mark drops. Slow down before the lip to stay on the snow or take it fast to catch air. A glancing hit can make you wobble, and a hard collision or landing can knock you down.
 
@@ -24,6 +24,19 @@ Everyone pushes off down a steep ramp at "Go!". Contact is gentle for the first 
 - Train **strength** to get pushed less in collisions and **balance** to stay upright. Both help you get up faster.
 - Finish in the top three to unlock the next class. Results save automatically. A four-minute timeout counts as a DNF and earns no money or XP. Leaving before the race ends discards the run.
 
+## Classes and slopes
+
+The six classes run from beginner to Olympic. Each step up brings bigger bends, more obstacles, narrower gates and stronger rivals. The Olympic class opens after a top-three finish in master.
+
+All four slopes are open in every class you've unlocked, and they pay the same prizes. Speed helps most everywhere. The last column shows what counts more on that slope than on the others.
+
+| Slope | What it's like | Counts more |
+| --- | --- | --- |
+| Whisper Woods | Tight turns between the pines | Turning |
+| Blue Glacier | Sweeping bends and wide sheets of ice | Speed |
+| Eagle Face | Steep, rocky and full of drops | Stamina |
+| Rumble Run | Moguls and deep ruts | Balance |
+
 ## First-time setup
 
 ```sh
@@ -37,5 +50,5 @@ Run `npm run dev` to start Vite. Use `npm test` to run tests, `npm run typecheck
 - `src/main.ts` mounts the app.
 - `src/ui/` holds the screens.
 - `src/skier/` manages skier state, balance values (`config.ts`) and saves. See its README.
-- `src/race/` contains the race simulation, 3D view and results.
+- `src/race/` contains the race simulation, 3D view and results. Tune classes in `config.ts` and slopes in `slopes.ts`.
 - `public/art/` holds race art and other images. Missing race images fall back to simple shapes.

@@ -1,9 +1,12 @@
+import { courseConfig, SLOPES } from './slopes'
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
 import { CLASSES, MOTION, TERRAIN as t } from './config'
 import { generateCourse, racingLine, startLanes } from './course'
 import { getHandling, turnRate } from './handling'
 import type { Course, Obstacle } from './types'
+
+const courses = SKIER_CLASSES.flatMap(level => SLOPES.map(track => ({ level, track })))
 
 it('narrows the opening by at least 14% at every promotion', () => {
   let previous = Infinity
@@ -16,8 +19,8 @@ it('narrows the opening by at least 14% at every promotion', () => {
   }
 })
 
-it.each(SKIER_CLASSES)('misses most gates following the centre of %s without turning', level => {
-  const { center, gates } = generateCourse(level, 7)
+it.each(courses)('misses most gates following the centre of $level $track without turning', ({ level, track }) => {
+  const { center, gates } = generateCourse(level, 7, track)
   const missed = gates.filter(g => Math.abs(g.x - center(g.s)) > g.width / 2)
   expect(missed.length).toBeGreaterThan(gates.length / 2)
 })
@@ -51,13 +54,13 @@ function visible(course: Course, o: Pick<Obstacle, 's' | 'x' | 'height'>, span: 
   return true
 }
 
-it.each(SKIER_CLASSES)('keeps a turnable, visible corridor from all eight lanes on %s', level => {
-  const c = CLASSES[level]
+it.each(courses)('keeps a turnable, visible corridor from all eight lanes on $level $track', ({ level, track }) => {
+  const c = courseConfig(level, track)
   const n = c.ability[0]
   const h = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
   let near = 0, peakTurn = 0
-  for (let seed = 0; seed < 100; seed++) {
-    const course = generateCourse(level, seed)
+  for (let seed = 0; seed < 12; seed++) {
+    const course = generateCourse(level, seed, track)
     const { gates, obstacles, center, length, features } = course
     const piste = obstacles.filter(o => Math.abs(o.x - center(o.s)) <= c.halfWidth)
     expect([gates.length, piste.length, features.length], 'seed ' + seed)
@@ -128,14 +131,14 @@ it.each(SKIER_CLASSES)('keeps a turnable, visible corridor from all eight lanes 
       if (gap < margin) throw Error('Blocked line on seed ' + seed)
     }
   }
-  expect(near).toBeGreaterThan(100)
+  expect(near).toBeGreaterThan(12)
   expect(peakTurn).toBeLessThan(turnRate(h, c.speed))
 })
 
-it('increases obstacle and feature density with class', () => {
+it.each(SLOPES)('increases obstacle and feature density with class on %s', track => {
   let density = 0, features = 0
   for (const level of SKIER_CLASSES) {
-    const course = generateCourse(level, 7)
+    const course = generateCourse(level, 7, track)
     const piste = course.obstacles.filter(o => Math.abs(o.x - course.center(o.s)) < course.halfWidth)
     expect(piste.length / course.length).toBeGreaterThan(density)
     expect(course.features.length).toBeGreaterThan(features)

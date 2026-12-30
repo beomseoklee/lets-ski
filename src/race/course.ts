@@ -1,3 +1,4 @@
+import { courseConfig, SLOPE_CONFIG, type Slope } from './slopes'
 import type { SkierClass } from '../skier'
 import { CLASSES, MOTION, MOUNTAIN, OPPONENTS, START_SPACING, TERRAIN as t } from './config'
 import { addRelief, createTerrain } from './terrain'
@@ -30,11 +31,12 @@ export function firstAt(points: { s: number }[], s: number) {
   return low
 }
 
-export function generateCourse(skierClass: SkierClass, seed: number): Course {
-  const c = CLASSES[skierClass]
+export function generateCourse(skierClass: SkierClass, seed: number, slope: Slope = 'forest'): Course {
+  const c = courseConfig(skierClass, slope)
+  const style = SLOPE_CONFIG[slope]
   const { length, halfWidth } = c
   const random = createRng(seed)
-  const terrain = createTerrain(skierClass, seed)
+  const terrain = createTerrain(skierClass, seed, slope)
   const { center } = terrain
   const side = () => random() < .5 ? -1 : 1
   const first = side()
@@ -47,9 +49,9 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
   const features: Feature[] = []
   const ice: Course['ice'] = []
   const obstacles: Obstacle[] = []
-  const kinds = ['moguls', 'ruts', 'ice', 'drop', 'narrow'] as const
+  const { kinds, solids } = style
   const shift = Math.floor(random() * kinds.length)
-  const scale = c.speed / CLASSES.master.speed
+  const scale = Math.min(1, c.speed / CLASSES.master.speed)
   let narrows = 0
   for (let i = 0; i < c.features; i++) {
     const kind = kinds[(i + shift) % kinds.length]!
@@ -57,8 +59,9 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
       narrows++
       continue
     }
-    const station = t.start + (length - t.start - t.clear - t.landing) * (i + .4 + random() * .2) / c.features
-    const start = Math.floor(station / spacing) * spacing
+    const slot = 1 + Math.floor((c.gateCount - 2) * (i + .5) / c.features)
+    const start = spacing * slot
+    const station = start + spacing * (.3 + random() * .4)
     if (kind === 'drop') {
       // Land before the next turn, leaving the flags on undisturbed snow.
       const lip = start + (spacing - t.dropLength) / 2
@@ -68,10 +71,10 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
       features.push({ kind, x, s: mid, width: t.dropWidth, length: t.dropLength, height })
       continue
     }
-    const width = t.fieldWidth * (.5 + scale / 2)
+    const width = t.fieldWidth * (.5 + scale / 2) * (kind === 'ice' ? style.iceWidth : 1)
     const extent = t.fieldLength / 2
     const buffer = extent + c.speed * t.gateRun
-    const s = Math.max(start + buffer, Math.min(station, start + spacing - buffer))
+    const s = Math.max(t.start + extent, start + buffer, Math.min(station, start + spacing - buffer))
     // Keep a clean option alongside each feature, even across a bend.
     const sign = line(s) > center(s) ? -1 : 1
     const height = terrain.reliefHeight(kind, s, width, 2 * extent)
@@ -136,7 +139,7 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     return { ...base, radius: t.logRadius, height: 2 * t.logRadius, axis }
   }
   const span = c.speed * c.reaction
-  function fits(o: Obstacle) {
+  function fits(o: Obstacle, narrow = false) {
     const { s, x, radius, axis, height } = o
     if (!open(s, radius + Math.abs(axis?.s ?? 0))) return false
     const gate = gates[Math.round(s / spacing) - 1]
@@ -156,6 +159,8 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     const n = axis ? Math.ceil(Math.hypot(axis.s, axis.x) * 2) : 0
     for (let i = -n; i <= n; i++) {
       const a = axis ? s + i * axis.s / n : s, b = axis ? x + i * axis.x / n : x
+      // Allow for skis trailing the bend between turns on the fastest courses.
+      if (!narrow && c.speed >= CLASSES.master.speed && Math.abs(b - center(a - t.trail)) < radius + margin) return false
       if (Math.abs(b - center(a)) + radius > halfWidth || !clear(a, b, radius + (axis ? .25 : 0))) return false
     }
     if (obstacles.some(p => Math.abs(p.s - s) < p.radius + radius + Math.abs(p.axis?.s ?? 0) + Math.abs(axis?.s ?? 0)
@@ -167,7 +172,7 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
   function narrow(g: Gate) {
     const kind = random() < t.pineNarrowChance ? 'tree' : 'rock'
     const pair = [-1, 1].map(sign => make(kind, g.s, g.x + sign * (g.width / 2 + t.narrowMargin)))
-    if (!pair.every(fits)) return false
+    if (!pair.every(o => fits(o, true))) return false
     obstacles.push(...pair)
     features.push({ ...g, kind: 'narrow', length: t.groupSpacing, height: 0 })
     return true
@@ -178,8 +183,7 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     if (features.every(p => Math.abs(g.s - p.s) > p.length) && narrow(g)) narrows--
   }
   const count = Math.round(c.density * length / 100)
-  const solids = ['tree', 'rock', 'tree', 'stump', 'log'] as const
-  while (obstacles.length < count) {
+  for (let attempt = 0; attempt < count * t.attempts && obstacles.length < count; attempt++) {
     const kind = solids[Math.floor(random() * solids.length)]!
     const group = (kind === 'tree' || kind === 'rock') && random() < t.groupChance ? 2 + Math.floor(random() * 4) : 1
     const s = t.start + random() * (length - t.start - t.clear)
@@ -196,14 +200,15 @@ export function generateCourse(skierClass: SkierClass, seed: number): Course {
     }
   }
   for (const sign of [-1, 1]) {
-    for (let s = t.start + 1; s < length - t.clear; s += MOUNTAIN.treeSpacing) {
+    for (let s = t.start + 1; s < length - t.clear; s += MOUNTAIN.treeSpacing / style.trees) {
       if (!open(s, 1)) continue
-      const gap = t.forestGap + t.forestDepth * random() ** 2 + Math.max(0, Math.sin(s / t.forestScale + sign)) * t.clearing
+      const clearing = Math.max(0, Math.sin(s / t.forestScale + sign)) * t.clearing
+      const gap = t.forestGap + style.depth * (t.forestDepth * random() ** 2 + clearing)
       const x = center(s) + sign * (halfWidth + gap)
       obstacles.push(make('tree', s, x))
     }
   }
   obstacles.sort((a, b) => a.s - b.s)
   features.sort((a, b) => a.s - b.s)
-  return { skierClass, length, halfWidth, elevation: terrain.elevation, ...surface, gates, obstacles, features, ice }
+  return { skierClass, slope, length, halfWidth, elevation: terrain.elevation, ...surface, gates, obstacles, features, ice }
 }

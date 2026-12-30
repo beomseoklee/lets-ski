@@ -12,6 +12,7 @@ export function getHandling(profile: ControlProfile) {
     tuckGain: m.tuckGain + stability * m.tuckBonus,
     brakePower: m.brakeBase + stability * m.brakeBonus,
     stability,
+    carving: (turnResponse - CONTROL.turnResponse[0]) / (CONTROL.turnResponse[1] - CONTROL.turnResponse[0]),
     balance: (stability - CONTROL.stability[0]) / (CONTROL.stability[1] - CONTROL.stability[0]),
     strength: profile.strength,
     stumbleRecovery: m.stumble * (1 - stability),

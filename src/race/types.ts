@@ -1,3 +1,4 @@
+import type { Slope } from './slopes'
 import type { getControlProfile, SkierClass } from '../skier'
 import type { getHandling } from './handling'
 
@@ -30,12 +31,13 @@ export interface IcePatch extends Point {
   waves: { size: number, phase: number }[]
 }
 export interface Course {
+  slope: Slope
   skierClass: SkierClass
   length: number
   halfWidth: number
   elevation: (s: number) => number // centre before local snow features
   height: (s: number, x: number) => number
-  surface: (s: number, x: number) => { y: number, ds: number, dx: number }
+  surface: (s: number, x: number) => { y: number, ds: number, dx: number, roughness?: number }
   center: (s: number) => number
   gates: Gate[]
   obstacles: Obstacle[]

@@ -1,3 +1,4 @@
+import { SLOPE_CONFIG, type Slope } from './slopes'
 import { getSkierControlProfile, type Skier, type SkierClass } from '../skier'
 import { skierView } from '../ui/skier-view'
 import type { SkierStore } from '../ui/context'
@@ -5,7 +6,7 @@ import { button, el, formatMoney } from '../ui/dom'
 import type { RaceArt } from './art'
 import { rivalFaces } from './faces'
 import { gearLook, racerColor } from './gear-look'
-import { STEP } from './config'
+import { PODIUM, STEP } from './config'
 import { clock, createHud } from './hud'
 import { createRace, stepRace } from './race'
 import { prizeFor, xpFor } from './rewards'
@@ -18,6 +19,7 @@ interface MountOptions {
   art: RaceArt
   store: SkierStore
   skierId: string
+  slope?: Slope
   skierClass: SkierClass
   onExit: (home?: boolean) => void
   onRaceAgain: () => void
@@ -31,7 +33,7 @@ const placed = ({ place, dnf }: Race['standings'][number]) =>
 
 function results(root: HTMLElement, options: MountOptions, race: Race, raceId: string, skier: Skier) {
   const { skierId, store, skierClass, onRaceAgain, onExit } = options
-  const heading = el('h3', { text: 'Race results', attrs: { tabindex: '-1' } })
+  const heading = el('h3', { text: 'Race results · ' + SLOPE_CONFIG[race.course.slope].name, attrs: { tabindex: '-1' } })
   const table = el('table', { class: 'race-results' })
   const header = table.createTHead().insertRow()
   for (const text of ['Place', 'Name', 'Finish', 'Penalty', 'Total', 'Gap', 'Falls']) header.append(el('th', { text }))
@@ -64,7 +66,7 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
   const panel = el('div', { class: 'panel' }, heading,
     el('div', { class: 'race-finish' }, portraits, table), upset || '', payment,
     el('div', { class: 'actions' }, button('Race again', onRaceAgain, { class: 'btn-primary' }),
-      button('Choose class', () => onExit()), button('Home', () => onExit(true))))
+      button('Choose slope', () => onExit()), button('Home', () => onExit(true))))
   root.replaceChildren(panel)
   const { place, dnf } = race.standings.find(r => !r.id)!
   let saved = false
@@ -78,7 +80,9 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
     saved = true
     const prize = dnf ? 0 : prizeFor(skierClass, place)
     const xp = dnf ? 0 : xpFor(skierClass, place)
-    const promotion = outcome.skier.unlockedClass !== skier.unlockedClass ? ' · Unlocked ' + outcome.skier.unlockedClass : ''
+    const unlocked = outcome.skier.unlockedClass
+    const promotion = unlocked !== skier.unlockedClass ? ' · Unlocked ' + unlocked[0]!.toUpperCase() + unlocked.slice(1)
+      : skierClass === 'olympic' && !dnf && place <= PODIUM ? ' · Olympic podium!' : ''
     payment.textContent = (prize ? (outcome.applied ? 'Paid ' : 'Already paid ') : 'No prize paid · ') +
       formatMoney(prize) + ' · +' + xp + ' XP · Levels gained ' + outcome.levelsGained + promotion +
       ' · Balance ' + formatMoney(outcome.skier.money)
@@ -137,7 +141,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   }
   const { skier } = saved
   const raceId = createRaceId()
-  let current = createRace({ skierClass, seed: Math.floor(Math.random() * 2 ** 32),
+  let current = createRace({ skierClass, slope: options.slope, seed: Math.floor(Math.random() * 2 ** 32),
     playerName: skier.name, playerProfile: getSkierControlProfile(skier) })
   let previous = current
   const hud = createHud(current)
@@ -228,6 +232,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   }
 
   root.append(hud.viewport, el('div', { class: 'race-controls' },
+    el('strong', { text: SLOPE_CONFIG[current.course.slope].name }),
     el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause · M mute · Place counts penalties' }),
     mute,
     button('Leave race', leave)))

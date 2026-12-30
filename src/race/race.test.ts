@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { getControlProfile, SKIER_CLASSES } from '../skier'
+import { courseConfig, SLOPES } from './slopes'
 import { CLASSES, CONTACT, COUNTDOWN, createRace, fall, MISS_PENALTY, standings, START_SPACING, STEP, stepField, stepRace, TIME_LIMIT } from './index'
 
 const options = {
@@ -204,4 +205,12 @@ it('caps the remaining field even if nobody else can reach the finish', () => {
   expect(end.phase).toBe('finished')
   expect(end.standings[0]!.dnf).toBe(false)
   expect(end.standings.slice(1).every(row => row.dnf && row.finishTime === null)).toBe(true)
+})
+
+it.each(SLOPES)('shares the Olympic %s layout with all seven rivals', slope => {
+  const race = createRace({ ...options, skierClass: 'olympic', slope })
+  const config = courseConfig('olympic', slope)
+  expect(race.course).toMatchObject({ slope, length: 2500, halfWidth: config.halfWidth })
+  expect(race.racers).toHaveLength(8)
+  for (const rival of race.racers.slice(1)) expect(rival.driver!.targets).toHaveLength(config.gateCount)
 })

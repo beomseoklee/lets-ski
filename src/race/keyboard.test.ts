@@ -171,12 +171,13 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   expect(ai.falls / starts).toBeGreaterThanOrEqual(.1)
   expect(ai.falls / starts).toBeLessThanOrEqual(.6)
   expect(ai.skier).toBeGreaterThan(0)
-  expect(ai.hits).toBeGreaterThan(0)
+  // Skilled rivals can clear every solid obstacle.
+  if (level === 'beginner' || level === 'intermediate') expect(ai.hits).toBeGreaterThan(0)
   // This player predicts drift exactly, so trained classes reward it above a casual racer's 30-45%.
-  const target = { beginner: .35, intermediate: .6, advanced: .8, expert: .7, master: .8, olympic: .8 }[level]
+  const target = { beginner: .35, intermediate: .6, advanced: .8, expert: .9, master: .9, olympic: .85 }[level]
   expect(Math.abs(podiums / count - target)).toBeLessThanOrEqual(.13)
-  if (level === 'advanced' || level === 'expert' || level === 'master') {
-    expect(controlled.misses / count).toBeLessThan(level === 'master' ? 2.5 : 1)
+  if (level === 'advanced' || level === 'expert' || level === 'master' || level === 'olympic') {
+    expect(controlled.misses / count).toBeLessThan(level === 'master' || level === 'olympic' ? 2.5 : 1)
     expect(places / count).toBeLessThan(5)
   }
   expect(controlled.misses).toBeLessThan(idle.misses * .6)

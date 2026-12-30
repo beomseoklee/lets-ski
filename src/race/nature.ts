@@ -351,6 +351,15 @@ function log(random: Random, level: number, index: number) {
 const variants: Record<Kind, number> = { tree: conifers.length + 2, rock: 6, stump: 4, log: 4 }
 function shape(kind: Kind, index: number, seed: number, level: number) {
   const random = createRng(seed ^ Math.imul(index + 1, 0x9e3779b1) ^ kind.length * 7919)
+  if (kind === 'rock' && index === -1) {
+    const ice = new T.CylinderGeometry(.72, 1, 2.6, 8).translate(0, .6, 0)
+    const colors = new T.Float32BufferAttribute(new Float32Array(ice.attributes.position!.count * 3), 3)
+    for (let i = 0; i < colors.count; i++) {
+      const top = ice.attributes.position!.getY(i) > 0
+      colors.setXYZ(i, top ? .61 : .06, top ? .9 : .45, 1)
+    }
+    return ice.setAttribute('color', colors)
+  }
   if (kind === 'rock') return rock(random, level, index)
   if (kind === 'stump') return stump(random, level, index)
   if (kind === 'log') return log(random, level, index)

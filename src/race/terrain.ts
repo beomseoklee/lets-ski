@@ -1,3 +1,4 @@
+import { courseConfig, SLOPE_CONFIG, type Slope } from './slopes'
 import type { Feature } from './types'
 import type { SkierClass } from '../skier'
 import { CLASSES, MOUNTAIN, TERRAIN as t } from './config'
@@ -27,8 +28,8 @@ function slopes(table: Float64Array, i: number) {
   return { max: Math.max(left, middle, right), size: Math.max(Math.abs(left), Math.abs(middle), Math.abs(right)) }
 }
 
-export function createTerrain(level: SkierClass, seed: number) {
-  const { length, halfWidth, slope: pitch, steepest } = CLASSES[level]
+export function createTerrain(level: SkierClass, seed: number, slope: Slope = 'forest') {
+  const { length, halfWidth, slope: pitch, steepest, bend: amplitude, wavelength, speed } = courseConfig(level, slope)
   const random = createRng(~seed)
   const phase = () => tau * random()
   const bend = phase(), variation = phase(), face = phase()
@@ -50,9 +51,9 @@ export function createTerrain(level: SkierClass, seed: number) {
     if (left >= 0) y = -s * mean - extra * left * (1 - (left / length) ** power)
     else y -= bottom + (mean * t.exitGrade - bottom) * smooth(-left / t.runout)
     base[i] = y
-    path[i] = t.bend * Math.sin(angle)
+    path[i] = amplitude * Math.sin(angle)
     bank[i] = fade * mean * t.bank * Math.sin(angle)
-    angle += tau / t.wavelength * (1 + t.variation * Math.sin(s / t.bendScale + variation))
+    angle += tau / wavelength * (1 + t.variation * Math.sin(s / t.bendScale + variation))
   }
   const origin = path[start + 1]!, top = base[start + 1]!
   const index = (s: number) => Math.min(end, Math.max(-start, Math.floor(s))) + start
@@ -89,14 +90,14 @@ export function createTerrain(level: SkierClass, seed: number) {
   function reliefHeight(kind: Feature['kind'], s: number, width: number, span: number) {
     if (kind === 'ice') return 0
     const drop = kind === 'drop', rut = kind === 'ruts'
-    const scale = Math.min(1, CLASSES[level].speed / CLASSES.advanced.speed)
+    const scale = Math.min(1, speed / CLASSES.advanced.speed)
     const depth = scale < 1 ? t.smallDrop : t.dropDepth
     const height = drop ? -depth : (rut ? -t.rutDepth : t.mogulHeight) * scale
     // max |d(1-u²)²/du| = 8/(3√3). Only recovery can oppose gravity on a drop.
     const peak = 8 / (3 * Math.sqrt(3))
     const along = drop ? 1.5 / (span - t.dropFace) : peak * (rut ? 2 : 6) / span
     const across = peak * (drop ? 2 : rut ? 10 : 4) / width
-    let limit = Math.abs(height)
+    let limit = Math.abs(height) * SLOPE_CONFIG[slope].relief
     const minimum = t.minimum * mean
     for (let i = index(s - span / 2); i <= index(s + span / 2); i++) {
       const turn = slopes(path, i).size
@@ -169,6 +170,7 @@ export function addRelief(terrain: Ground, features: Feature[]) {
       ground.y += bump.y
       ground.ds += bump.ds
       ground.dx += bump.dx
+      if (p.kind === 'moguls' || p.kind === 'ruts') return { ...ground, roughness: Math.abs(bump.y / p.height) }
     }
     return ground
   }

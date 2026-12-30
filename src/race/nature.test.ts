@@ -111,12 +111,12 @@ it.each(SKIER_CLASSES)('stands one shape on each obstacle and never repeats besi
   }
   const last: Record<string, number[]> = {}
   for (const { kind, s, x, radius, axis } of course.obstacles) {
-    const shape = found.get(x.toFixed(2) + ',' + (-s).toFixed(2))!
+    const shape = found.get(Math.fround(x).toFixed(2) + ',' + Math.fround(-s).toFixed(2))!
     expect(shape?.kind).toBe(kind)
     if (!axis) expect(shape.r / radius).toBeCloseTo(1, 0)
     const recent = last[kind] ??= []
     expect(recent.slice(-3)).not.toContain(shape.index)
     recent.push(shape.index)
   }
-  for (const kind of kinds) if (last[kind]!.length > 25) expect(new Set(last[kind]).size).toBe(counts[kind])
+  for (const kind of kinds) if ((last[kind]?.length ?? 0) > 25) expect(new Set(last[kind]).size).toBe(counts[kind])
 })

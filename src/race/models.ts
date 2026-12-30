@@ -5,6 +5,7 @@ import { EFFECTS, MOUNTAIN as m, NATURE, TERRAIN, VIEW } from './config'
 import { createNature, distantTree, treeHeight } from './nature'
 import { iciness } from './ice'
 import { createRng } from './rng'
+import { SLOPE_CONFIG } from './slopes'
 import { createTown, mist as distanceMist } from './town'
 import { bump } from './terrain'
 import type { Course } from './types'
@@ -15,6 +16,12 @@ const gold = 0xffbe18
 
 const valley = EFFECTS.valley
 // GUESS cool skylight in shade, neutral illumination on the sunward faces.
+const slopeTints = {
+  forest: { snow: 0xeffff9, air: 0xa7dfce, mix: .28 },
+  glacier: { snow: 0xd5f3ff, air: 0x63baff, mix: .52 },
+  face: { snow: 0xf9fcff, air: 0xeffaff, mix: .55 },
+  bumps: { snow: 0xffffff, air: 0xffffff, mix: 0 },
+}
 const palettes = {
   beginner: { fog: 0xd8efff, sky: 0xbadfff, sun: 0xfffaf3 },
   intermediate: { fog: 0xe2eff9, sky: 0xc1e5ff, sun: 0xfffcf8 },
@@ -78,9 +85,10 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
   const edge = course.halfWidth
   const sides = [edge + 1, edge + 2, edge + 3, edge + 8, edge + 14, edge + 22, 55, 85, m.width, 160, m.ridge, valley.flank]
   const bands = [...sides.map(x => -x).reverse(), ...Array.from({ length: 4 * edge + 1 }, (_, i) => i / 2 - edge), ...sides]
-  const material = new T.MeshLambertMaterial({ map, vertexColors: true })
+  const material = new T.MeshLambertMaterial({ map, color: slopeTints[course.slope].snow, vertexColors: true })
   material.defines = { USE_UV: true, PISTE_EDGE: edge.toFixed(1), SNOW_TILE: m.snowTile.toFixed(1),
     RIBS: (m.snowTile / m.corduroy).toFixed(2) }
+  if (course.slope === 'glacier') material.defines.GLACIER = 1
   // Ice is part of the snow surface, so it can't float or flicker. Fade the fine comb marks before they alias. The wider groomer passes carry on into the distance.
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute float ice;\nvarying float vIce;\nvarying vec2 at;\n' + shader.vertexShader
@@ -100,6 +108,14 @@ function piste(parent: T.Group, course: Course, map: T.Texture | null, floor: nu
       float detail = 1.0 - smoothstep(0.15, 0.5, fwidth(rib));
       float groomed = 1.0 - smoothstep(PISTE_EDGE - 1.0, PISTE_EDGE, abs(vUv.x) * SNOW_TILE);
       diffuseColor.rgb *= 1.0 - vec3(0.085, 0.065, 0.04) * groomed * detail * (1.0 + cos(rib * 6.283185));
+      #ifdef GLACIER
+        float bank = abs(vUv.x) * SNOW_TILE - PISTE_EDGE;
+        if (bank > 1.0 && bank < 16.0) {
+          float seam = mod(-at.y + vUv.x * SNOW_TILE * 0.8 + value(at * 0.5) * 1.6, 137.0);
+          float cut = smoothstep(1.0, 5.0, bank) * (1.0 - smoothstep(10.0, 16.0, bank));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.36, 0.68), cut * (1.0 - smoothstep(0.1, 0.8, abs(seam - 70.0))));
+        }
+      #endif
       // Slick blue ice with frosty veins, breaking up into the snow at its edge.
       float slick = 0.0, frost = 0.0;
       if (vIce > 0.0) {
@@ -178,11 +194,13 @@ function patch(course: Course, x: number, s: number, width: number, length: numb
 export function landscape(scene: T.Scene, course: Course, textures?: RaceTextures, seed = course.length) {
   const random = createRng(course.length)
   const palette = palettes[course.skierClass]
-  scene.background = new T.Color(palette.fog)
-  scene.fog = new T.FogExp2(palette.fog, m.fog * valley.haze)
+  const tint = slopeTints[course.slope]
+  const air = (color: number) => new T.Color(color).lerp(new T.Color(tint.air), tint.mix)
+  scene.background = air(palette.fog)
+  scene.fog = new T.FogExp2(air(palette.fog), m.fog * valley.haze)
   const sun = new T.DirectionalLight(palette.sun, m.sun)
   sun.position.set(-60, 43, -32)
-  scene.add(sun, new T.HemisphereLight(palette.sky, 0x80b5ff, m.sky))
+  scene.add(sun, new T.HemisphereLight(air(palette.sky), 0x80b5ff, m.sky))
   const slope = new T.Group()
   scene.add(slope)
   const finish = course.center(course.length)
@@ -396,7 +414,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
   }
   const edge = course.halfWidth + TERRAIN.forestGap + TERRAIN.forestDepth + TERRAIN.clearing + valley.forestBuffer
   for (const side of [-1, 1]) {
-    for (let s = 0; s < course.length + valley.apron; s += valley.forestSpacing) {
+    for (let s = 0; s < course.length + valley.apron; s += valley.forestSpacing / SLOPE_CONFIG[course.slope].trees) {
       const offset = T.MathUtils.lerp(edge, m.width, Math.sqrt(random()))
       const h = T.MathUtils.lerp(valley.minPine, valley.maxPine, random())
       const index = nature.choose('tree')
@@ -443,7 +461,8 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
     } else {
       pose.makeRotationY(nature.random() * 2 * Math.PI).setPosition(x, y, -s).scale(new T.Vector3(r, r, r))
     }
-    nature.add(kind, nature.choose(kind), pose, x - course.center(s))
+    const index = course.slope === 'glacier' && kind === 'rock' && nature.random() < .14 ? -1 : nature.choose(kind)
+    nature.add(kind, index, pose, x - course.center(s))
   }
   nature.finish()
   for (const p of course.features) {

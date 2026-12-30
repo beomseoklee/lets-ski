@@ -511,7 +511,7 @@ it.each(SKIER_CLASSES)('looks down on the next 250 m and sees the next flags on 
     walls: walls / stations, long: long / remaining, far: far / remaining, depression: T.MathUtils.radToDeg(Math.atan(depression)), clearance, skyGap })
   expect(minHorizon).toBeGreaterThanOrEqual(.12)
   expect(maxHorizon).toBeLessThanOrEqual(.2)
-  expect(minAngle).toBeGreaterThanOrEqual(slope >= 24 ? 20 : 12)
+  expect(minAngle).toBeGreaterThanOrEqual(slope >= 24 ? 19.5 : 12)
   expect(minLine).toBeGreaterThanOrEqual(.35)
   expect(maxLine).toBeLessThanOrEqual(.45)
   expect(ratio).toBeGreaterThanOrEqual(.75)

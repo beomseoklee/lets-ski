@@ -263,6 +263,8 @@ function chairlift(put: Put, course: Course) {
   }
 }
 
+const ARCH = 34 // metres past the start line
+
 function festival(put: Put, course: Course, occasion: boolean, random: () => number) {
   const end = course.length, width = course.halfWidth
   for (const side of [-1, 1]) {
@@ -292,8 +294,9 @@ function festival(put: Put, course: Course, occasion: boolean, random: () => num
       }
     }
     if (!occasion) continue
-    const post = spot(0, 1)
-    put('arch', steel, post.x, post.y + 4, 0, 1, 8, 1)
+    // The start arch stands far enough down the course to frame the view.
+    const post = spot(ARCH, 1)
+    put('arch', steel, post.x, post.y + 7, ARCH, .8, 14, .8)
     for (let i = 0; i < 80; i++) {
       const s = end + 1 + i % 40 + random() * .25
       const p = spot(s, 4 + Math.floor(i / 40) * 1.3)
@@ -303,9 +306,9 @@ function festival(put: Put, course: Course, occasion: boolean, random: () => num
     }
   }
   if (occasion) {
-    const x = course.center(0), y = course.height(0, x)
-    put('arch', 0x1663ae, x, y + 8, 0, width * 2 + 3, 1.7, 1)
-    put('arch', snow, x, y + 9, 0, width * 2 + 4, .4, 1.5)
+    const x = course.center(ARCH), y = course.height(ARCH, x)
+    put('arch', 0x1663ae, x, y + 13.4, ARCH, width * 2 + 3, 1.3, .8)
+    put('arch', snow, x, y + 14.2, ARCH, width * 2 + 4, .35, 1.2)
   }
 }
 

@@ -138,9 +138,10 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       const distance = depth * Math.cos(pitch) - lift * Math.sin(pitch)
       const bend = (course.center(s + v.look) - course.center(s)) / v.look * (1 - start)
       const pos = camera.position
-      const trail = player.x - bend * distance
+      const behind = distance / Math.hypot(1, bend)
+      const trail = player.x - bend * behind
       pos.x = trail + T.MathUtils.clamp(damp(pos.x - trail, 0, v.follow, dt), -v.lateralLag, v.lateralLag)
-      pos.z = player.z + distance
+      pos.z = player.z + behind
       pos.y = player.y + depth * Math.sin(pitch) + lift * Math.cos(pitch)
       camera.rotation.y = damp(camera.rotation.y, -Math.atan(bend), v.follow, dt)
       camera.rotation.z = reducedMotion?.matches ? 0 :

@@ -11,7 +11,9 @@ export const START_SPACING = 1.7 // GUESS metres between lanes
 export const MISS_PENALTY = 3 // seconds added to the total time per missed gate
 
 // GUESS course dimensions in metres, slope in degrees, rewards indexed by place - 1.
-interface ClassConfig {
+export interface ClassConfig {
+  bend: number
+  wavelength: number
   length: number
   slope: number
   steepest: number
@@ -26,6 +28,7 @@ interface ClassConfig {
   skateSpeed: number // speed where recovery pushes stop, m/s
   reaction: number // seconds of clear sight
   ability: [number, number] // uniform range for each ability
+  star: number // extra ability of the strongest rival
   skill: number // fraction of predicted drift corrected
   error: number // maximum aim error in metres before adjusting to the opening
   hesitation: number // maximum hesitation before a turn in seconds
@@ -37,46 +40,57 @@ interface ClassConfig {
 export const CLASSES: Record<SkierClass, ClassConfig> = {
   beginner: {
     length: 680, slope: 17, steepest: 23, halfWidth: 19,
+    bend: 22, wavelength: 560,
     gateCount: 12, gateWidth: 9, gateOffset: 4.9,
     density: 3, features: 4, clearance: 3.2, speed: 15, skateSpeed: 5, reaction: 2.2,
-    ability: [2, 17], skill: .48, error: 3.35, hesitation: .47,
+    ability: [1, 15], star: 14, skill: .48, error: 3.35, hesitation: .47,
     prizes: [200, 130, 90, 60, 40, 25, 15, 10], xp: [45, 38, 32, 27, 22, 18, 14, 10],
   },
   intermediate: {
     length: 1100, slope: 20, steepest: 28, halfWidth: 17,
-    gateCount: 16, gateWidth: 7.6, gateOffset: 4.5,
-    density: 4.5, features: 6, clearance: 3, speed: 21, skateSpeed: 6, reaction: 2,
-    ability: [26, 43], skill: .7, error: 3, hesitation: .38,
+    bend: 28, wavelength: 480,
+    gateCount: 19, gateWidth: 7.2, gateOffset: 3.9,
+    density: 5.5, features: 6, clearance: 3, speed: 21, skateSpeed: 6, reaction: 2,
+    ability: [26, 43], star: 8, skill: .7, error: 3, hesitation: .38,
     prizes: [400, 260, 180, 120, 80, 50, 30, 20], xp: [75, 63, 54, 45, 38, 30, 23, 16],
   },
   advanced: {
     length: 1400, slope: 24, steepest: 33, halfWidth: 15,
-    gateCount: 20, gateWidth: 6.3, gateOffset: 5,
-    density: 6, features: 8, clearance: 2.7, speed: 25, skateSpeed: 8, reaction: 1.8,
-    ability: [37, 55.5], skill: .82, error: 2.65, hesitation: .3,
+    bend: 32, wavelength: 460,
+    gateCount: 23, gateWidth: 5.6, gateOffset: 3.3,
+    density: 7.5, features: 8, clearance: 2.7, speed: 25, skateSpeed: 8, reaction: 1.8,
+    ability: [37, 55.5], star: 4, skill: .82, error: 2.65, hesitation: .3,
     prizes: [750, 490, 340, 225, 150, 95, 55, 35], xp: [115, 98, 84, 70, 58, 47, 36, 25],
   },
   expert: {
     length: 1750, slope: 27, steepest: 36, halfWidth: 14,
-    gateCount: 21, gateWidth: 5.2, gateOffset: 4.6,
-    density: 7.5, features: 11, clearance: 2.45, speed: 30, skateSpeed: 11, reaction: 1.6,
-    ability: [56, 72], skill: .96, error: 2.45, hesitation: .24,
+    bend: 35, wavelength: 460,
+    gateCount: 26, gateWidth: 4.8, gateOffset: 2.9,
+    density: 9.5, features: 11, clearance: 2.45, speed: 30, skateSpeed: 11, reaction: 1.6,
+    ability: [54, 70], star: 0, skill: .96, error: 1.6, hesitation: .24,
     prizes: [1250, 810, 560, 375, 250, 155, 95, 60], xp: [165, 140, 120, 100, 83, 67, 51, 36],
   },
   master: {
     length: 2200, slope: 30, steepest: 38, halfWidth: 13,
-    gateCount: 25, gateWidth: 4.3, gateOffset: 3.2,
-    density: 9, features: 13, clearance: 2.2, speed: 34, skateSpeed: 17, reaction: 1.4,
-    ability: [67, 87], skill: 1, error: 1.8, hesitation: .22,
+    bend: 38, wavelength: 480,
+    gateCount: 29, gateWidth: 4.1, gateOffset: 2.3,
+    density: 11.5, features: 13, clearance: 2.2, speed: 34, skateSpeed: 17, reaction: 1.4,
+    ability: [69, 88], star: 0, skill: .97, error: 1.35, hesitation: .22,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
-  // Placeholder until the Olympic races land.
-  get olympic(): ClassConfig { return { ...this.master, prizes: this.master.prizes.map(n => n * 1.5), xp: this.master.xp.map(n => Math.round(n * 1.5)) } },
+  olympic: {
+    length: 2500, slope: 32, steepest: 40, halfWidth: 12.5,
+    bend: 42, wavelength: 530,
+    gateCount: 31, gateWidth: 3.5, gateOffset: 1.85,
+    density: 13, features: 15, clearance: 2.2, speed: 37, skateSpeed: 19, reaction: 1.4,
+    ability: [75, 91], star: 0, skill: .98, error: 1.2, hesitation: .18,
+    prizes: [3200, 2080, 1440, 960, 640, 400, 240, 160], xp: [315, 267, 227, 190, 157, 127, 97, 68],
+  },
 }
 
 // GUESS terrain dimensions in metres.
 export const TERRAIN = {
-  bend: 22, wavelength: 560, variation: .14, // amplitude, mean cycle, fractional variation
+  variation: .04, // fractional variation in bend frequency
   bendScale: 89, // metres per radian
   bank: .07, bankFade: 100, // fraction of mean grade, metres
   easing: 4.3, spread: .45, // dimensionless profile exponent and variation
@@ -85,13 +99,14 @@ export const TERRAIN = {
   minimum: .55, // fraction of mean grade retained through rough snow
   start: 60, clear: 40, // hazard-free start and finish
   approach: 2, landing: 42, sightHeight: 1.7, sightMargin: .12,
-  gateRun: 2 / 3, // seconds of smooth snow either side of a gate
+  gateRun: .5, // seconds of smooth snow either side of a gate
+  trail: 10, attempts: 40, // metres of bend lag, attempts per solid
   treeRadius: .26, crown: 5, // trunk radius, foliage/trunk ratio
   rockRadius: .92, stumpRadius: .43, stumpHeight: .95,
   logRadius: .36, logSpan: 5, logSkew: 2, // full across and downhill distances
   sizeSpread: .2, groupChance: .5, edgeChance: .6, pineNarrowChance: .8, // fractions
   hardness: { tree: .9, rock: 1, stump: .8, log: .7 }, // relative to rock
-  groupSpacing: 2.6, narrowMargin: 1.6, near: 1.2, recovery: 2.1, // gap beyond corridor
+  groupSpacing: 2.6, narrowMargin: 2.1, near: 1.2, recovery: 2.1, // gap beyond corridor
   forestScale: 28, forestGap: .65, forestDepth: 16, clearing: 24,
   fieldWidth: 9, fieldLength: 18, dropWidth: 22, dropLength: 32,
   dropFace: 7.5, roundLip: 1, dropDepth: .66, smallDrop: .34,
@@ -111,7 +126,8 @@ export const MOTION = {
   tuckGain: .16, tuckBonus: .012, tuckTurning: .78, // speed bonus and steering multiplier
   tuckDraft: 3.32, tuckGlide: .98, // m/s minimum wind relief, snow friction fraction
   tuckAcceleration: 1.85, tuckDrive: 4.5, // m/s², extra fraction of available downhill acceleration
-  carve: .5, edgeDrag: .03, edgeSave: .004, // fraction of speed lost per second at full edge
+  carve: .5, edgeDrag: .045, edgeSave: .02, // fraction of speed lost per second at full edge, and saved by turning skill
+  joltSpeed: 24, joltGrip: .3, joltLoss: .16, // m/s for full jolts, then shares of grip and of speed per second
   release: 2, releaseLimit: 1.1, // extra drag multiple above cruise, cap in m/s²
   brakeBase: 8, brakeBonus: 5,
   airTurn: .16, landingLoss: .018, softLanding: 1.5, // steering fraction, loss per m/s, threshold m/s
@@ -161,10 +177,10 @@ export const MOUNTAIN = {
 
 // GUESS metres, degrees, speed in m/s and damping rates in 1/s.
 export const VIEW = {
-  look: 38, launch: 24, pitchLook: 60, boost: 3, fast: 38,
-  roll: 1.5, tilt: 8.5, follow: 7, viewResponse: 5, flex: 10,
+  look: 45, launch: 24, pitchLook: 60, boost: 3, fast: 38,
+  roll: 1.5, tilt: 9, follow: 7, viewResponse: 5, flex: 10,
   shallow: 15, steep: 38, correction: 15, shift: .12, // degrees, lens shift in frame heights
-  startMargin: 5.5, lateralLag: 1.5, halfHeight: 8, // metres at the skier
+  startMargin: 5.5, lateralLag: 1.5, halfHeight: 10, // metres at the skier
   horizon: .135, feet: .7, // fractions from the top of the frame
   notice: 1.6, wobble: .48, flail: 28, // seconds, radians, rad/s
   tumbleLift: .85, prone: .29, twist: .65, splay: .3, // m, m, radians, radians

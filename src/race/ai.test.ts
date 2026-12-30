@@ -35,7 +35,7 @@ it.each(SKIER_CLASSES)('checks starter performance and upgrades on %s', level =>
     const player = racers[0]!
     const driver = createDriver('beginner', course, seed + 1000)
     const low = simulate(course, player.handling, driver, player.state).time
-    const trainedHandling = handling(level === 'master' ? 95 : 90)
+    const trainedHandling = handling(level === 'master' || level === 'olympic' ? 95 : 90)
     const high = simulate(course, trainedHandling, driver, player.state).time
     const field = racers.slice(1).map(r => simulate(course, r.handling, r.driver!, r.state))
     const place = (time: number) => 1 + field.filter(t => t.time < time).length
@@ -109,10 +109,11 @@ it('makes each successive AI class faster on a fixed course', () => {
   let previous = Infinity
   for (const level of SKIER_CLASSES) {
     const times = seeds.map(seed => {
-      const opponent = createOpponents(level, course, seed)[0]!
+      const opponent = createOpponents(level, course, seed)[1]! // the first is the front-runner
       return simulate(course, opponent.handling, opponent.driver!).time
     })
-    expect(mean(times)).toBeLessThan(previous * .95)
+    // Olympic rivals sit near the ability cap, so their step is smaller.
+    expect(mean(times)).toBeLessThan(previous * (level === 'olympic' ? .975 : .95))
     previous = mean(times)
   }
 })
@@ -129,13 +130,14 @@ it('steers around a tree on the direct approach and returns to the gate', () => 
 })
 
 it('reduces impacts with driver skill at equal ability on the same dense courses', () => {
-  const courses = seeds.map(seed => generateCourse('master', seed))
+  const courses = Array.from({ length: 96 }, (_, seed) => generateCourse('master', seed))
   const hits = SKIER_CLASSES.map(level => mean(courses.map((course, i) =>
     simulate(course, handling(65), createDriver(level, course, i + 300)).hits)))
   console.log('Same course hits', hits)
   expect(hits[0]).toBeGreaterThan(0)
   for (let i = 1; i < hits.length; i++) expect(hits[i]!).toBeLessThanOrEqual(hits[i - 1]!)
   expect(hits[4]!).toBeLessThan(hits[0]! / 4)
+  expect(hits.at(-1)!).toBeLessThan(hits[0]! / 4)
 })
 
 it('keeps a shared eight-skier tick inexpensive on master', () => {

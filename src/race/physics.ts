@@ -2,6 +2,7 @@ import { CLASSES, CONTACT as c, MOTION as m, START_PUSH, STEP } from './config'
 import { fallChance, findImpact, impactRoll } from './contact'
 import { turnRate } from './handling'
 import { iciness } from './ice'
+import { SLOPE_CONFIG } from './slopes'
 import type { Course, Handling, Input, Obstacle, RacerState } from './types'
 
 const maxHeading = m.maxHeading * Math.PI / 180
@@ -39,11 +40,14 @@ function resistance(v: number, h: Handling, power: number, downhill: number, tuc
 }
 
 function glide(r: RacerState, h: Handling, course: Course, power: number, brake: boolean, dt: number) {
-  const { ds, dx, y } = course.surface(r.s, r.x)
+  const { ds, dx, y, roughness = 0 } = course.surface(r.s, r.x)
+  const { chop, grip: hold, skid } = SLOPE_CONFIG[course.slope]
   const offset = r.x - course.center(r.s)
   const depth = Math.abs(offset) - course.halfWidth
   const icy = iciness(course.ice, r.s, r.x)
-  const grip = h.grip * (1 - (1 - m.iceGrip) * icy)
+  // Rough snow shakes the skis off their line. Balance absorbs it.
+  const jolt = Math.max(chop, roughness) * Math.min(1, r.speed / m.joltSpeed) * (1 - h.stability)
+  const grip = h.grip * hold * (1 - m.joltGrip * jolt) * (1 - (1 - m.iceGrip) * icy)
   const gravity = m.gravity / (1 + ds * ds + dx * dx)
   const push = r.elapsed < START_PUSH.duration
     ? START_PUSH.acceleration * (1 - r.elapsed / START_PUSH.duration) ** 3
@@ -66,8 +70,8 @@ function glide(r: RacerState, h: Handling, course: Course, power: number, brake:
   const v = before - (1 - carve) * (1 - h.stability) * (before - after)
   const downhill = -ds * Math.sqrt(m.gravity * gravity)
   const drag = resistance(v, h, power, downhill, r.tucking)
-  const edge = (m.edgeDrag - m.edgeSave * h.balance) * Math.abs(r.edge) * v * s * s
-  const loss = drag + edge + (brake ? h.brakePower : 0) + (depth > 0 ? m.snowDrag * v : 0)
+  const edge = skid * (m.edgeDrag - m.edgeSave * h.carving) * Math.abs(r.edge) * v * s * s
+  const loss = drag + edge + m.joltLoss * jolt * v + (brake ? h.brakePower : 0) + (depth > 0 ? m.snowDrag * v : 0)
   const speed = after ? Math.max(0, v - dt * loss) : 0
   if (after) slow(r, speed / after)
   r.s += r.vs * dt
@@ -181,7 +185,7 @@ export function stepRacer(state: RacerState, input: Input, handling: Handling, c
   const fitness = Math.min(1, state.stamina / m.fatigueThreshold)
   const power = 1 - m.fatigueLoss * (1 - fitness)
   next.tucking = tuck
-  next.stamina = Math.max(0, Math.min(m.stamina, state.stamina + (tuck ? -handling.staminaDrain : m.regen) * dt))
+  next.stamina = Math.max(0, Math.min(m.stamina, state.stamina + (tuck ? -handling.staminaDrain * SLOPE_CONFIG[course.slope].tire : m.regen) * dt))
   const rate = turnRate(handling, state.speed) * power * (tuck ? m.tuckTurning : 1)
   if (state.fall) slide(next, course, dt)
   else if (state.airborne) {

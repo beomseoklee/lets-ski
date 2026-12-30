@@ -1,3 +1,4 @@
+import type { Slope } from './slopes'
 import type { SkierClass } from '../skier'
 import { aiInput, createOpponents } from './ai'
 import { impactRoll, resolveContact } from './contact'
@@ -10,6 +11,7 @@ import { standings } from './standings'
 import type { ControlProfile, Input, Race, Racer } from './types'
 
 export interface RaceOptions {
+  slope?: Slope
   skierClass: SkierClass
   seed: number
   playerName: string
@@ -20,8 +22,8 @@ export function countdownBeat(seconds: number) {
   return Math.ceil(seconds / BEAT - 1e-9)
 }
 
-export function createRace({ skierClass, seed, playerName, playerProfile }: RaceOptions): Race {
-  const course = generateCourse(skierClass, seed)
+export function createRace({ skierClass, slope, seed, playerName, playerProfile }: RaceOptions): Race {
+  const course = generateCourse(skierClass, seed, slope)
   const player = { id: 0, name: playerName, handling: getHandling(playerProfile), state: initialState(), driver: null }
   const racers = [player, ...createOpponents(skierClass, course, seed)]
   const lanes = [...startLanes]
