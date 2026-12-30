@@ -29,7 +29,7 @@ const angle = (grade: number) => Math.atan(grade) * 180 / Math.PI
 it.each(courses)('descends on the whole $level $track surface, through turns and over every feature', ({ level, track }) => {
   const { length, halfWidth, slope, steepest, bend } = courseConfig(level, track)
   let low = Infinity, high = 0, base = Infinity, easing = 0, across = 0, line = Infinity
-  for (let seed = 0; seed < 12; seed++) {
+  for (let seed = 0; seed < 25; seed++) {
     const course = generateCourse(level, seed, track)
     const { center, height, surface, gates } = course
     const spacing = gates[0]!.s
@@ -86,7 +86,7 @@ it.each(courses)('descends on the whole $level $track surface, through turns and
         if (surface(s, center(s) + offset).ds > -.05) throw Error('Level run-out at ' + s)
     }
     expect(angle(-height(length, center(length)) / length)).toBeCloseTo(slope, 2)
-    expect(turn).toBeLessThan(.5)
+    expect(turn).toBeLessThan(.48)
     expect(right - left).toBeGreaterThan(1.95 * bend)
     expect(angle(peak)).toBeCloseTo(steepest, 1)
   }
@@ -94,7 +94,7 @@ it.each(courses)('descends on the whole $level $track surface, through turns and
   expect(angle(base)).toBeGreaterThanOrEqual(slope * .75)
   expect(angle(low)).toBeGreaterThanOrEqual(slope * .55)
   expect(angle(high)).toBeGreaterThanOrEqual(steepest - .05)
-  expect(angle(high)).toBeLessThan(steepest + 3)
+  expect(angle(high)).toBeLessThan(steepest + (level === 'olympic' ? 2.6 : 2))
   expect(line).toBeGreaterThan(0)
   expect(Math.max(across, easing)).toBeLessThanOrEqual(slope <= 20 ? 5 : 7)
 })

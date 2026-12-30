@@ -336,7 +336,7 @@ export function landscape(scene: T.Scene, course: Course, textures?: RaceTexture
       const x = radius * T.MathUtils.clamp(u, -1, 1)
       const s = course.length + radius - range * Math.max(0, Math.abs(u) - 1)
       const crest = 1 - Math.abs(j - 3) / 3
-      const shoulder = T.MathUtils.smoothstep(Math.abs(u), .55, .96)
+      const shoulder = T.MathUtils.smoothstep(Math.abs(u), .65, .96)
       const ceiling = 37 + Math.hypot(x - finish, s - course.length) * skylineSlope
       const relief = T.MathUtils.lerp(Math.min(height, ceiling), height, shoulder) *
         (.68 + .19 * fold + .08 * random())

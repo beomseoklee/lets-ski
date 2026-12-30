@@ -19,6 +19,18 @@ it('narrows the opening by at least 14% at every promotion', () => {
   }
 })
 
+it.each(SLOPES)('narrows the gates with every class on %s', track => {
+  // Widths before the slopes were added. No slope may be easier than that.
+  const limits = { beginner: 9, intermediate: 7.6, advanced: 6.3, expert: 5.2, master: 4.3, olympic: 4.3 }
+  let previous = Infinity
+  for (const level of SKIER_CLASSES) {
+    const { gates } = generateCourse(level, 7, track)
+    for (const g of gates) expect(g.width).toBeLessThanOrEqual(limits[level])
+    expect(gates[0]!.width).toBeLessThan(previous)
+    previous = gates[0]!.width
+  }
+})
+
 it.each(courses)('misses most gates following the centre of $level $track without turning', ({ level, track }) => {
   const { center, gates } = generateCourse(level, 7, track)
   const missed = gates.filter(g => Math.abs(g.x - center(g.s)) > g.width / 2)
@@ -59,7 +71,7 @@ it.each(courses)('keeps a turnable, visible corridor from all eight lanes on $le
   const n = c.ability[0]
   const h = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
   let near = 0, peakTurn = 0
-  for (let seed = 0; seed < 12; seed++) {
+  for (let seed = 0; seed < 25; seed++) {
     const course = generateCourse(level, seed, track)
     const { gates, obstacles, center, length, features } = course
     const piste = obstacles.filter(o => Math.abs(o.x - center(o.s)) <= c.halfWidth)
@@ -131,7 +143,7 @@ it.each(courses)('keeps a turnable, visible corridor from all eight lanes on $le
       if (gap < margin) throw Error('Blocked line on seed ' + seed)
     }
   }
-  expect(near).toBeGreaterThan(12)
+  expect(near).toBeGreaterThan(25)
   expect(peakTurn).toBeLessThan(turnRate(h, c.speed))
 })
 

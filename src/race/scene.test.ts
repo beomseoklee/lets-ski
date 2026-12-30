@@ -78,7 +78,7 @@ it('keeps varied flank trees beyond the solid ones and distant woods visible at 
   const { slope, drawDistance } = landscape(new T.Scene(), course)
   const woods = slope.getObjectByName('woods') as T.InstancedMesh
   const edge = course.halfWidth + TERRAIN.forestGap + TERRAIN.forestDepth + TERRAIN.clearing
-  const solid = new Set(course.obstacles.filter(o => o.kind === 'tree').map(o => o.x.toFixed(2)))
+  const solid = new Set(course.obstacles.filter(o => o.kind === 'tree').map(o => Math.fround(o.x).toFixed(2)))
   const matrix = new T.Matrix4(), box = new T.Box3()
   const kinds = new Set<number>()
   let near = 0, far = 0
@@ -511,7 +511,7 @@ it.each(SKIER_CLASSES)('looks down on the next 250 m and sees the next flags on 
     walls: walls / stations, long: long / remaining, far: far / remaining, depression: T.MathUtils.radToDeg(Math.atan(depression)), clearance, skyGap })
   expect(minHorizon).toBeGreaterThanOrEqual(.12)
   expect(maxHorizon).toBeLessThanOrEqual(.2)
-  expect(minAngle).toBeGreaterThanOrEqual(slope >= 24 ? 19.5 : 12)
+  expect(minAngle).toBeGreaterThanOrEqual(slope >= 24 ? 19.9 : 12)
   expect(minLine).toBeGreaterThanOrEqual(.35)
   expect(maxLine).toBeLessThanOrEqual(.45)
   expect(ratio).toBeGreaterThanOrEqual(.75)

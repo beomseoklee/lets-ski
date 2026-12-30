@@ -94,10 +94,10 @@ it.each(SKIER_CLASSES)('builds tuck speed smoothly and carves without braking on
       tapped = step(tapped, { ...idle, tuck: i % 12 < 6 })
       expect(tapped.speed).toBeLessThanOrEqual(held.speed)
       if (i === 1 / STEP) within(gain(held), 6, 9)
-      if (i === 2 / STEP) within(gain(held), 9, level === 'olympic' ? 15 : 14)
+      if (i === 2 / STEP) within(gain(held), 9, level === 'olympic' ? 14.5 : 14)
     }
     // Olympic recovery pushes still help the slowest skier at cruising speed.
-    const minimum = level === 'olympic' && glide.speed < CLASSES[level].skateSpeed ? 10 : 11
+    const minimum = level === 'olympic' && glide.speed < CLASSES[level].skateSpeed ? 10.4 : 11
     expect(gain(held)).toBeGreaterThanOrEqual(Math.max(minimum, .15 * glide.speed * 3.6))
     expect(gain(held)).toBeLessThanOrEqual(Math.max(12.25, .25 * glide.speed * 3.6))
     let released = held
@@ -367,7 +367,7 @@ it.each(SKIER_CLASSES)('keeps moving without input after falls and misses on %s'
   for (let seed = 0; seed < 40; seed++) {
     const track = generateCourse(level, seed)
     // A skier needs a master podium to reach the Olympic course.
-    for (const n of level === 'olympic' ? [50, 60] : [0, 10]) {
+    for (const n of level === 'olympic' ? [20, 30] : [0, 10]) {
       const handling = getHandling(getControlProfile({ speed: n, turning: n, balance: n, stamina: n, strength: n }))
       let state = initialState()
       while (state.finishTime === null && state.elapsed < TIME_LIMIT) {

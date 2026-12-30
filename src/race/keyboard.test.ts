@@ -75,7 +75,8 @@ function run(race: Race, ability: number, ai?: ReturnType<typeof stats>, steerKe
   const random = createRng(seed + 500)
   const idle = { steer: 0, brake: false, tuck: false }
   const pending: Input[] = [idle, idle]
-  const aim = course.gates.map(() => (random() - .5) * 3)
+  // Up to 1.5 m off centre, or 1.3 m in Olympic gates, which leave only 1.75 m a side.
+  const aim = course.gates.map(g => (random() - .5) * Math.min(3, .75 * g.width))
   let input = idle
   let state = race.racers[0]!.state
   let crashes = 0
@@ -171,10 +172,10 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   expect(ai.falls / starts).toBeGreaterThanOrEqual(.1)
   expect(ai.falls / starts).toBeLessThanOrEqual(.6)
   expect(ai.skier).toBeGreaterThan(0)
-  // Skilled rivals can clear every solid obstacle.
-  if (level === 'beginner' || level === 'intermediate') expect(ai.hits).toBeGreaterThan(0)
+  // Expert and better rivals can clear every solid obstacle.
+  if (level === 'beginner' || level === 'intermediate' || level === 'advanced') expect(ai.hits).toBeGreaterThan(0)
   // This player predicts drift exactly, so trained classes reward it above a casual racer's 30-45%.
-  const target = { beginner: .35, intermediate: .6, advanced: .8, expert: .9, master: .9, olympic: .85 }[level]
+  const target = { beginner: .35, intermediate: .6, advanced: .8, expert: .7, master: .8, olympic: .65 }[level]
   expect(Math.abs(podiums / count - target)).toBeLessThanOrEqual(.13)
   if (level === 'advanced' || level === 'expert' || level === 'master' || level === 'olympic') {
     expect(controlled.misses / count).toBeLessThan(level === 'master' || level === 'olympic' ? 2.5 : 1)
