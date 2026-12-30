@@ -253,7 +253,6 @@ export const BLUR = {
   fade: .4, stop: .26, // seconds for a full change
   look: 45, response: 8, // metres of clearer path along velocity, damping in 1/s
   path: .1, pathFade: .28, pathKeep: .3, // half width, soft edge, blur left on the path
-  sky: .55, farKeep: .12, // screen height where the painted peaks begin, blur left on the far valley and sky
 }
 
 // GUESS ice outlines, in shares of the mean radius unless noted.

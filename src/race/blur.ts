@@ -33,20 +33,18 @@ const fragmentShader = `
       float along = clamp(dot(from, path) / max(dot(path, path), 1e-4), 0.0, 1.0);
       float side = length(from - path * along);
       float amount = strength * mix(${b.pathKeep}, 1.0, smoothstep(${b.path}, ${b.path + b.pathFade}, side));
-      // The valley and sky are too far away to streak. Trees beside the course still do.
-      float beside = smoothstep(0.35, 0.85, abs(point.x - aim.x));
-      float valley = smoothstep(aim.y - 0.05, aim.y + 0.2, point.y) * (1.0 - beside);
-      float above = smoothstep(${b.sky}, ${b.sky} + 0.12, point.y);
-      amount *= mix(1.0, ${b.farKeep}, max(valley, above));
       // Static interleaved gradient noise offsets the taps by less than half a step.
       float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
       float reach = length(from);
-      vec2 stride = ray * ((min(reach, ${b.reach}) + ${b.near}) / max(reach, 0.05)) * (0.5 * amount / 11.0);
+      vec2 stride = ray * ((min(reach, ${b.reach}) + ${b.near}) / max(reach, 0.05)) * (0.5 * amount / 14.0);
+      // Centred streaks that fade at both ends leave no hard spikes.
       vec3 sum = sharp.rgb * own;
       float weight = own;
-      for (int i = 1; i < 12; ++i) {
-        vec4 tap = texture2D(source, uv - stride * (float(i) + jitter));
-        float w = keep(tap.a);
+      for (int i = -8; i <= 8; ++i) {
+        if (i == 0) continue;
+        float at = float(i) + jitter, end = at / 9.0;
+        vec4 tap = texture2D(source, uv - stride * at);
+        float w = keep(tap.a) * (1.0 - end * end) * (1.0 - end * end);
         sum += tap.rgb * w;
         weight += w;
       }
