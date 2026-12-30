@@ -16,11 +16,15 @@ export const record = (value: unknown): value is Record<string, unknown> =>
 const uniqueStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && Array.from(value).every(nonblank) && new Set(value).size === value.length
 
-export function damage(value: unknown, schema = SAVE_VERSION): string | undefined {
+export function damage(value: unknown, storedVersion?: number): string | undefined {
+  const schema = storedVersion ?? SAVE_VERSION
   if (!record(value) || !nonblank(value.id) || !validName(value.name) || !validAmount(value.createdAt))
     return 'Invalid skier identity or creation time.'
   if (!validAmount(value.money) || !validAmount(value.xp) || !SKIER_CLASSES.some(c => c === value.unlockedClass))
     return 'Invalid money, XP or class.'
+  if (storedVersion !== undefined && value.unlockedClass === 'olympic') return 'Invalid stored class.'
+  if (schema === 5 && 'olympic' in value &&
+    (storedVersion === undefined || value.olympic !== true || value.unlockedClass !== 'master')) return 'Invalid Olympic flag.'
   if (!uniqueStrings(value.appliedRaceIds)) return 'Invalid race history.'
   if (schema >= 2 && !validAmount(value.freeSessionsUsed)) return 'Invalid free session count.'
   if (schema >= 5 && !validLook(value.look)) return 'Invalid look.'
@@ -43,7 +47,12 @@ export interface SealedSkier { skier: Skier, checksum: string }
 
 export function seal(skier: Skier, version: number): SealedSkier {
   // Sign what a reader will parse back, not in-memory details that JSON drops.
-  const data = JSON.parse(JSON.stringify(skier)) as Skier
+  const data = JSON.parse(JSON.stringify(skier)) as Skier & { olympic?: true }
+  // Older v5 tabs reject unknown classes but preserve and sign extra fields.
+  if (data.unlockedClass === 'olympic') {
+    data.unlockedClass = 'master'
+    data.olympic = true
+  } else delete data.olympic
   return { skier: data, checksum: skierChecksum(data, version) }
 }
 
@@ -52,7 +61,8 @@ export function unseal(row: unknown, version: number): Skier | undefined {
   if (!record(row) || Object.keys(row).length !== 2 || !('checksum' in row) || damage(row.skier, version)) return
   try {
     if (!checksumMatches(row.skier, version, row.checksum)) return
-    const skier = row.skier as Skier
+    const { olympic, ...skier } = row.skier as Skier & { olympic?: unknown }
+    if (version === 5 && olympic === true) skier.unlockedClass = 'olympic'
     return version === 4 ? { ...skier, look: { ...DEFAULT_LOOK } } : skier
   } catch { /* Absurdly nested extra fields can exhaust the stack. */ }
 }

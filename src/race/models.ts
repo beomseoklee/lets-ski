@@ -20,6 +20,7 @@ const palettes = {
   advanced: { fog: 0xe3e5f1, sky: 0xbad9ff, sun: 0xfff2e9 },
   expert: { fog: 0xd3e2ef, sky: 0xc8e4ff, sun: 0xf5fbff },
   master: { fog: 0xc6dcf6, sky: 0xa4cdff, sun: 0xebf6ff },
+  olympic: { fog: 0xc6dcf6, sky: 0xa4cdff, sun: 0xebf6ff },
 }
 
 function skyline(map: T.Texture, level: SkierClass) {

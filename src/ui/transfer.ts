@@ -4,7 +4,7 @@ import { button, el, formatMoney } from './dom'
 
 type Report = (message: string, error?: boolean) => void
 const skierCount = (n: number) => `${n} ${n === 1 ? 'skier' : 'skiers'}`
-const summary = (skier: Skier) => `Level ${getLevel(skier)} · ${skier.unlockedClass} · ${formatMoney(skier.money)}`
+const summary = (skier: Skier) => `Level ${getLevel(skier)} · ${skier.unlockedClass.replace(/^./, c => c.toUpperCase())} · ${formatMoney(skier.money)}`
 
 export function exportSkiers(result: ReturnType<SkierStore['exportAll']>, report: Report) {
   if (!result.ok) return report(result.message)
