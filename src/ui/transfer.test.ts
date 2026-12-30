@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSkierStore, LEGACY_KEY, MAX_IMPORT_BYTES, STORAGE_KEY, type Result, type Skier } from '../skier'
 import { mountApp } from './app'
@@ -164,4 +165,27 @@ it('upgrades an older save at startup and tells a player whose skier was edited'
   open()
   expect(status()).toContain('changed or damaged')
   expect(control('play-' + skier.id)).toBeNull()
+})
+
+it('shows Olympic on Select, in the import preview and on Home', async () => {
+  const style = document.createElement('style')
+  style.textContent = readFileSync('src/styles.css', 'utf8')
+  document.head.append(style)
+  try {
+    const { id } = ok(store.save({ ...make('Ada'), unlockedClass: 'olympic' })).skier
+    open()
+    const capitalized = (selector: string) => {
+      const node = root.querySelector(selector)!
+      expect(node.textContent).toContain('olympic')
+      expect(getComputedStyle(node).textTransform).toBe('capitalize')
+    }
+    capitalized('.slot > p:has(+ .actions)')
+    await choose(ok(store.exportAll()).text)
+    expect(panel().textContent).toContain(' · Olympic · ')
+    press('Cancel').click()
+    control('play-' + id).click()
+    capitalized('.progress h3:last-of-type')
+    capitalized('.ranks li:nth-child(6)')
+    expect(getComputedStyle(root.querySelector('.ranks')!).flexWrap).toBe('wrap')
+  } finally { style.remove() }
 })

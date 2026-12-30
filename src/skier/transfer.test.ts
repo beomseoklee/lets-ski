@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { damage } from './record'
 import { skierChecksum } from './checksum'
 import { V4_KEY, DEFAULT_LOOK, changeLook, buyEquipment, createSkierStore, equip, MAX_IMPORT_BYTES, LEGACY_KEY, STORAGE_KEY, train, type ImportPlan, type Result, type Skier } from './index'
 
@@ -439,4 +440,77 @@ it('keeps a misplaced v5 row flagged even after copying it verbatim from the v4 
   ok(store.create('Bea'))
   expect(raw()).toContain(row)
   expect(store.get(skier.id)).toMatchObject({ code: 'damaged' })
+})
+
+it('keeps Olympic through later races, edits, export and replacement', () => {
+  const master = make('Ada', { unlockedClass: 'master' })
+  const { id } = master
+  const before = raw()
+  expect(before).toBe(JSON.stringify({ version: 5, skiers: [{ skier: master, checksum: skierChecksum(master, 5) }] }))
+  const race = { xp: 1, prizeMoney: 10 }
+  const winner = ok(store.recordRaceResult(id, { ...race, raceId: 'win', unlockClass: 'olympic' })).skier
+  expect(winner.unlockedClass).toBe('olympic')
+  expect(JSON.stringify(ok(store.get(id)).skier)).toBe(JSON.stringify(winner))
+  ok(store.recordRaceResult(id, { ...race, raceId: 'lower', unlockClass: 'master' }))
+  ok(store.recordRaceResult(id, { ...race, raceId: 'none' }))
+  ok(store.update(id, s => train(s, 'speed-1')))
+  ok(store.update(id, s => buyEquipment(s, 'skis-2')))
+  ok(store.update(id, s => changeLook(s, { ...s.look, hair: 'hair-long' })))
+  const saved = ok(store.get(id)).skier
+  expect(saved.unlockedClass).toBe('olympic')
+  const skier = { ...saved, unlockedClass: 'master', olympic: true }
+  const rows = { version: 5, skiers: [{ skier, checksum: skierChecksum(skier, 5) }] }
+  expect(raw()).toBe(JSON.stringify(rows))
+  const { text } = ok(store.exportSkier(id))
+  expect(JSON.parse(text)).toEqual({ format: 'lets-ski-skiers', ...rows })
+  put(before)
+  ok(store.importSkiers(plan(text), true))
+  expect(ok(store.get(id)).skier).toEqual(saved)
+})
+
+it('survives a money change in a five-class version 5 tab', () => {
+  const winner = make('Ada', { unlockedClass: 'olympic' })
+  const save = JSON.parse(raw())
+  const [row] = save.skiers
+  expect(save.version).toBe(5)
+  expect(Object.keys(row).sort()).toEqual(['checksum', 'skier'])
+  const { olympic, ...knownFields } = row.skier
+  expect(damage(knownFields)).toBeUndefined()
+  expect(['beginner', 'intermediate', 'advanced', 'expert', 'master']).toContain(row.skier.unlockedClass)
+  expect(row.skier.unlockedClass).toBe('master')
+  expect(row.checksum).toBe(skierChecksum(row.skier, 5))
+  row.skier = { ...row.skier, money: 123 }
+  row.checksum = skierChecksum(row.skier, 5)
+  put(save)
+  expect(ok(store.get(winner.id)).skier).toEqual({ ...winner, money: 123 })
+})
+
+it('rejects invalid Olympic encodings and an unsigned addition in saves and files', () => {
+  const master = make('Ada', { unlockedClass: 'master' })
+  for (const patch of [{ unlockedClass: 'olympic' }, { olympic: false }, { olympic: 1 },
+    { olympic: true, unlockedClass: 'expert' }, { olympic: true }]) {
+    const skier = { ...master, ...patch }
+    const unsigned = skier.olympic === true && skier.unlockedClass === 'master'
+    const save = { version: 5, skiers: [{ skier, checksum: skierChecksum(unsigned ? master : skier, 5) }] }
+    put(save)
+    expect(store.get(master.id)).toMatchObject({ code: 'damaged' })
+    expect(store.previewImport(JSON.stringify({ format: 'lets-ski-skiers', ...save }))).toMatchObject({ code: 'damaged-file' })
+  }
+})
+
+it.each([1, 2, 3, 4])('never upgrades a version %i flag or literal to Olympic', version => {
+  const { skier, text } = old(Math.min(version, 3), { unlockedClass: 'master' })
+  const prior = JSON.parse(text).skiers[0]
+  const rows = [{ ...prior, olympic: true }, { ...prior, id: 'bad', unlockedClass: 'olympic' }]
+  const skiers = version === 4 ? rows.map(skier => ({ skier, checksum: skierChecksum(skier, 4) })) : rows
+  localStorage.setItem(version === 4 ? V4_KEY : LEGACY_KEY, JSON.stringify({ version, skiers }))
+  ok(store.upgrade())
+  expect(ok(store.get(skier.id)).skier).toEqual(skier)
+  expect(store.get('bad')).toMatchObject({ code: 'damaged' })
+  if (version === 4) {
+    const file = (row: unknown) => JSON.stringify({ format: 'lets-ski-skiers', version, skiers: [row] })
+    ok(store.importSkiers(plan(file(skiers[0])), true))
+    expect(ok(store.get(skier.id)).skier).toEqual(skier)
+    expect(store.previewImport(file(skiers[1]))).toMatchObject({ code: 'damaged-file' })
+  }
 })

@@ -1,6 +1,6 @@
 import type { Look } from './look'
 
-export const SKIER_CLASSES = ['beginner', 'intermediate', 'advanced', 'expert', 'master'] as const
+export const SKIER_CLASSES = ['beginner', 'intermediate', 'advanced', 'expert', 'master', 'olympic'] as const
 export type SkierClass = typeof SKIER_CLASSES[number]
 export const ABILITIES = ['speed', 'turning', 'balance', 'stamina', 'strength'] as const
 export type Ability = typeof ABILITIES[number]

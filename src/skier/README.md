@@ -100,6 +100,12 @@ tier 1 at creation. Poles grant equal bonuses to stamina and strength
 `{ version: 5, skiers: [{ skier, checksum }, ...] }`. Creation timestamps are Unix milliseconds.
 Every failure includes `ok: false`, a code and a user-readable message.
 
+Version 5 saves and exports represent Olympic as `"unlockedClass":"master","olympic":true`.
+Older version 5 tabs reject unknown classes but preserve extra fields and include
+them in the checksum. In memory the class is `olympic` and the flag is absent.
+Existing Master skiers stay at Master because the history contains only random
+race IDs. Without class or place, it cannot prove a previous Master podium.
+
 Versions 1 and 2 require exactly speed, turning, balance and stamina.
 Later versions also require strength. Version 2 and later require a nonnegative
 safe integer `freeSessionsUsed`. Counts above the current limit remain valid.
@@ -111,7 +117,7 @@ The first existing key wins, even for an empty string or unreadable data.
    version 4 fields and checksum before adding `DEFAULT_LOOK`.
 3. `LEGACY_KEY` (`lets-ski.skiers`) holds versions 1–3. Add strength at
    `START_ABILITY` for versions 1–2 and zero sessions used for version 1.
-   Add `DEFAULT_LOOK` to all three. Keep all other fields.
+   Add `DEFAULT_LOOK` to all three. Versions 1–4 discard any stray `olympic` flag.
 
 Ordinary reads migrate in memory. At startup `mountApp` calls `upgrade()` to
 write intact rows with version 5 checksums. If writing fails, the next change

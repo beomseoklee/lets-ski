@@ -117,7 +117,7 @@ function run(race: Race, ability: number, ai?: ReturnType<typeof stats>, steerKe
 
 it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level => {
   // Keep the benchmark independent of opponent tuning.
-  const ability = { beginner: 10, intermediate: 38, advanced: 55, expert: 74, master: 95 }[level]
+  const ability = { beginner: 10, intermediate: 38, advanced: 55, expert: 74, master: 95, olympic: 95 }[level]
   const ai = stats()
   const trainedAI = stats()
   let falls = 0, trainedFalls = 0
@@ -173,7 +173,7 @@ it.each(SKIER_CLASSES)('rewards control with delayed digital keys on %s', level 
   expect(ai.skier).toBeGreaterThan(0)
   expect(ai.hits).toBeGreaterThan(0)
   // This player predicts drift exactly, so trained classes reward it above a casual racer's 30-45%.
-  const target = { beginner: .35, intermediate: .6, advanced: .8, expert: .7, master: .8 }[level]
+  const target = { beginner: .35, intermediate: .6, advanced: .8, expert: .7, master: .8, olympic: .8 }[level]
   expect(Math.abs(podiums / count - target)).toBeLessThanOrEqual(.13)
   if (level === 'advanced' || level === 'expert' || level === 'master') {
     expect(controlled.misses / count).toBeLessThan(level === 'master' ? 2.5 : 1)

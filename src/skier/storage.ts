@@ -10,7 +10,7 @@ export const V4_KEY = 'lets-ski.save'
 /** Versions 1 to 3. Read until STORAGE_KEY exists, never written, so older games keep working on their own save. */
 export const LEGACY_KEY = 'lets-ski.skiers'
 
-function migrate(skier: Skier, schema: number): Skier {
+function migrate({ olympic, ...skier }: Skier & { olympic?: unknown }, schema: number): Skier {
   return {
     ...skier, look: { ...DEFAULT_LOOK }, freeSessionsUsed: schema === 1 ? 0 : skier.freeSessionsUsed,
     baseAbilities: schema < 3 ? { ...skier.baseAbilities, strength: START_ABILITY } : skier.baseAbilities,

@@ -70,6 +70,8 @@ export const CLASSES: Record<SkierClass, ClassConfig> = {
     ability: [67, 87], skill: 1, error: 1.8, hesitation: .22,
     prizes: [2000, 1300, 900, 600, 400, 250, 150, 100], xp: [230, 195, 166, 139, 115, 93, 71, 50],
   },
+  // Placeholder until the Olympic races land.
+  get olympic(): ClassConfig { return { ...this.master, prizes: this.master.prizes.map(n => n * 1.5), xp: this.master.xp.map(n => Math.round(n * 1.5)) } },
 }
 
 // GUESS terrain dimensions in metres.
@@ -169,7 +171,7 @@ export const VIEW = {
   lean: .65, airCrouch: .18, bumpCrouch: .13, // radians, metres
   skyDistance: 3000, far: 6500, skyHeight: .42, // height/radius
   // horizon height in each painting, texture coordinate
-  treeLine: { beginner: .23, intermediate: .25, advanced: .36, expert: .36, master: .36 },
+  treeLine: { beginner: .23, intermediate: .25, advanced: .36, expert: .36, master: .36, olympic: .36 },
 }
 
 // GUESS figure dimensions and pose offsets in metres, angles in radians.
@@ -206,7 +208,7 @@ export const EFFECTS = {
     cloud: { size: .6, grow: 1.9, life: .85, alpha: .72, drag: 1.6, weight: .3 },
     cloudShare: .4,
   },
-  flakes: { beginner: 180, intermediate: 300, advanced: 360, expert: 930, master: 660 },
+  flakes: { beginner: 180, intermediate: 300, advanced: 360, expert: 930, master: 660, olympic: 660 },
   snow: { width: 34, height: 26, depth: 28, fall: 1.7, drift: .52, size: .03 },
   detail: { rows: 64, perRow: 6, radius: .045 },
   valley: {
