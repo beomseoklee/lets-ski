@@ -20,7 +20,6 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
   lineup?: { id: number, name: string, look?: Look }[]) {
   const element = new SkierView()
   element.setAttribute('role', 'img')
-  if (!lineup) element.append(artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }))
   let draft: Look | undefined
   function previewLook(look: Look, helmet: boolean, description: string) {
     draft = look
@@ -54,7 +53,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       else if (changedLook && !draft) refresh?.()
     })
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    const canvas = el('canvas')
+    let canvas: HTMLCanvasElement | undefined
     const events = new AbortController()
     const { signal } = events
     let renderer: ReturnType<typeof createSkierRenderer> | undefined
@@ -63,8 +62,10 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
 
     function release() {
       cancelAnimationFrame(frame)
-      canvas.remove()
-      element.hidden = !!lineup
+      frame = 0
+      canvas?.removeEventListener('webglcontextlost', fail)
+      canvas?.remove()
+      canvas = undefined
       element.classList.remove('ready')
       element.removeAttribute('tabindex')
       element.removeAttribute('title')
@@ -72,13 +73,22 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       renderer?.dispose()
       renderer = undefined
     }
+    function fail() {
+      if (signal.aborted) return
+      release()
+      if (lineup) element.hidden = true
+      else element.replaceChildren(artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }))
+    }
     function draw(turn = 0) {
       if (!renderer || !visible || document.hidden || signal.aborted) return
       try {
         renderer.draw(turn)
-        element.classList.add('ready')
+        if (!element.classList.contains('ready')) {
+          element.querySelector('.home-player')?.remove()
+          element.classList.add('ready')
+        }
         if (!lineup && !draft && !reduced?.matches && !frame) frame = requestAnimationFrame(animate)
-      } catch { release() }
+      } catch { fail() }
     }
     function animate(now: number) {
       frame = 0
@@ -90,7 +100,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       try {
         renderer.wear(ids, focus, draft ?? skier.look)
         draw()
-      } catch { release() }
+      } catch { fail() }
     }
     function resume() {
       cancelAnimationFrame(frame)
@@ -99,17 +109,20 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       if (!visible || document.hidden || signal.aborted) return
       if (renderer) return draw()
       if (loading) return
-      if (!window.WebGL2RenderingContext) return release()
+      if (!window.WebGL2RenderingContext) return fail()
       loading = true
       import('./skier-renderer').then(({ createSkierRenderer }) => {
         if (signal.aborted || !element.isConnected) return
+        canvas = el('canvas')
+        canvas.addEventListener('webglcontextlost', fail)
         renderer = createSkierRenderer(canvas, lineup?.map(racer => racer.id), lineup?.map(racer => racer.look))
+        element.hidden = false
         element.append(canvas)
         element.tabIndex = 0
         element.title = 'Drag or use the left and right arrow keys to turn'
         element.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight')
         refresh?.()
-      }).catch(release)
+      }).catch(fail).finally(() => { loading = false })
     }
     const observer = window.IntersectionObserver && new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting
@@ -135,10 +148,12 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       drag = e.clientX
     }, { signal })
     element.addEventListener('lostpointercapture', () => { drag = undefined }, { signal })
-    canvas.addEventListener('webglcontextlost', release, { signal })
     document.addEventListener('visibilitychange', resume, { signal })
     reduced?.addEventListener?.('change', resume, { signal })
-    resume()
+    element.hidden = false
+    element.replaceChildren()
+    if (!window.WebGL2RenderingContext) fail()
+    else resume()
     return () => {
       events.abort()
       unsubscribe()

@@ -5,6 +5,9 @@ import { gearLook } from '../race/gear-look'
 import { skier } from '../race/skier-model'
 import { SHOWCASE } from '../race/config'
 
+const CARD = { height: .77, span: 2.34, pitch: 1.08, angle: .68 }
+const PORTRAIT = { height: 1.56, span: .46, pitch: .12, angle: -.38 }
+
 /** Draws racers side by side, left to right. Racer 0 wears the player's gear. */
 export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0], faces: (Look | undefined)[] = []) {
   const scene = new T.Scene()
@@ -66,15 +69,27 @@ export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0], fac
     if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio))
       renderer.setSize(Math.floor(w * ratio), Math.floor(h * ratio), false)
     angle += turn
-    for (const model of models) model.root.rotation.y = angle
+    render(angle, height, pitch, Math.max(span / 2, (focus && focus !== 'skis' ? span * .36 : 1.1 + reach) * h / w), w / h)
+  }
+  function render(turn: number, height: number, pitch: number, top: number, aspect: number, center = .5) {
+    if (renderer.getContext().isContextLost()) throw Error('WebGL context lost')
+    for (const model of models) model.root.rotation.y = turn
     camera.position.set(0, height + pitch, -4)
     camera.lookAt(0, height, 0)
-    camera.top = Math.max(span / 2, (focus && focus !== 'skis' ? span * .36 : 1.1 + reach) * h / w)
+    camera.top = top
     camera.bottom = -camera.top
-    camera.right = camera.top * w / h
-    camera.left = -camera.right
+    camera.left = -2 * top * aspect * center
+    camera.right = camera.left + 2 * top * aspect
     camera.updateProjectionMatrix()
     renderer.render(scene, camera)
+    if (renderer.getContext().isContextLost()) throw Error('WebGL context lost')
+  }
+  function still(w: number, h: number) {
+    const face = focus === 'face'
+    const { height, span, pitch, angle } = face ? PORTRAIT : CARD
+    renderer.setSize(w, h, false)
+    render(angle, height, pitch, span / 2, w / h, face ? .5 : .31)
+    return canvas
   }
   function dispose() {
     removeModels()
@@ -84,5 +99,5 @@ export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0], fac
     renderer.dispose()
     renderer.forceContextLoss()
   }
-  return { wear, draw, dispose }
+  return { wear, draw, still, dispose }
 }

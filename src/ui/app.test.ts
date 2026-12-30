@@ -155,7 +155,7 @@ it('backs up damaged entries and retries failed reads', () => {
   vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(fail).mockImplementationOnce(fail)
   reload()
   control('retry').click()
-  expect(root.querySelector('.slot img')).toBeNull()
+  expect(root.querySelector('.slot img, skier-picture')).toBeNull()
   control('slot-1').click()
   expect(root.textContent).toContain('backup copy')
   control('slot-1-confirm').click()
@@ -394,7 +394,7 @@ it('uses one renderer through option and helmet changes and releases it before H
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
   const factory = vi.mocked(createSkierRenderer)
   const wear = vi.fn(), dispose = vi.fn()
-  factory.mockImplementation(() => ({ draw: vi.fn(), wear, dispose }))
+  factory.mockImplementation(() => ({ draw: vi.fn(), still: vi.fn(), wear, dispose }))
   control('new-slot-2').click()
   await vi.dynamicImportSettled()
   const helmet = root.querySelector<HTMLInputElement>('input[type=checkbox]')!

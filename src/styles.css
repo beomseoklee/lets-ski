@@ -147,20 +147,11 @@ progress { min-width: 0; width: 100%; accent-color: var(--ink) }
   display: grid;
   place-items: center;
   object-fit: contain;
-  height: auto;
-  width: 100%;
-  aspect-ratio: 2 / 3;
   overflow: hidden;
 }
-.slot-player {
-  float: right;
-  width: 4rem;
-  margin-left: .5rem;
-}
-.slot .actions { clear: both }
 .gear-art { flex: none }
 
-skier-view {
+skier-picture, skier-view {
   display: block;
   position: relative;
   width: 100%;
@@ -168,13 +159,13 @@ skier-view {
   border-radius: 1rem;
   background: linear-gradient(#c2e1fb, #f7fbff 74%, #d2e5f4);
 }
-skier-view > :is(.home-player, canvas) {
+skier-picture { aspect-ratio: 8 / 5; margin-bottom: 1rem; overflow: hidden }
+skier-picture > *, skier-view > :is(.home-player, canvas) {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-skier-view.ready .home-player { visibility: hidden }
 skier-view.ready { touch-action: pan-y; cursor: grab }
 skier-view[hidden] { display: none }
 

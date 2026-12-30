@@ -1,7 +1,8 @@
 import { lookEditor } from './look-editor'
 import { MAX_NAME_LENGTH, newSkier, MAX_SKIERS, getLevel, type Result, type Skier } from '../skier'
 import type { SkierStore } from './context'
-import { artImage, button, el, formatMoney } from './dom'
+import { skierPicture } from './skier-card'
+import { button, el, formatMoney } from './dom'
 import { exportSkiers, renderTransfer } from './transfer'
 
 function action(key: string, label: string, run: () => void, style = '') {
@@ -77,7 +78,7 @@ export function renderSelect(store: SkierStore, play: (id: string) => void,
           () => finish(store.removeDamaged(i))))
     } else if (i < used) {
       const skier = list.skiers[next++]!
-      card.prepend(artImage('skiers/player.png', skier.name, 'slot-player', { width: 512, height: 768 }))
+      card.prepend(skierPicture(skier))
       card.append(el('h3', { text: skier.name }),
         el('p', { text: `Level ${getLevel(skier)} · ${skier.unlockedClass} · ${formatMoney(skier.money)}` }),
         el('div', { class: 'actions' },

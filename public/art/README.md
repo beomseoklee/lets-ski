@@ -7,7 +7,7 @@ their transparent edges cleaned. `docs/art-samples/contact-sheet.jpg` shows the 
 | File | Use | Size in px | Transparent |
 | --- | --- | --- | --- |
 | `title.jpg` | Title screen, calm sky at upper left and center for the title | 1600x900 | no |
-| `skiers/player.png` | Player on profile and menus | 512x768 | yes |
+| `skiers/player.png` | Fallback when the 3D skier is unavailable | 512x768 | yes |
 | `skiers/rival-<class>.png` | Computer rival for `beginner`, `intermediate`, `advanced`, `expert`, `master`, `olympic` | 512x768 | yes |
 | `equipment/<id>.png` | Shop and worn gear, `skis`, `boots`, `poles`, `suit`, `helmet`, each `-1` to `-4` | 512x512 | yes |
 | `training/<id>.jpg` | Training cards, `speed`, `turning`, `balance`, `stamina`, each `-1` to `-3`, and `camp-4` | 768x512 | no |
