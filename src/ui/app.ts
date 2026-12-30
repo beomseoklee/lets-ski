@@ -6,8 +6,9 @@ import { renderHome } from './home'
 import { renderTrain } from './train'
 import { renderBuy } from './buy'
 import { renderCompete } from './compete'
+import { renderLook } from './look-editor'
 
-const screens = { home: renderHome, train: renderTrain, buy: renderBuy, compete: renderCompete }
+const screens = { look: renderLook, home: renderHome, train: renderTrain, buy: renderBuy, compete: renderCompete }
 const links: [Screen, string][] = [
   ['home', 'Home'], ['train', 'Train'], ['buy', 'Buy'], ['compete', 'Compete'], ['select', 'Change skier'],
 ]
@@ -39,6 +40,11 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     if (!result.ok) {
       announce(result.message)
       return false
+    }
+    if (screen === 'look') {
+      go('home')
+      announce(message, false)
+      return true
     }
     const scrollY = window.scrollY
     const key = (document.activeElement as HTMLElement | null)?.dataset.focusKey
@@ -89,10 +95,11 @@ export function mountApp(root: HTMLElement, store = skierStore) {
   }
 
   function route() {
+    const leavingLook = screen === 'look'
     active = undefined
     screen = 'select'
     announce('')
-    const match = /^#\/(home|train|buy|compete)\/([^/]+)$/.exec(location.hash)
+    const match = /^#\/(home|train|buy|compete|look)\/([^/]+)$/.exec(location.hash)
     let id: string | undefined
     if (match) {
       try { id = decodeURIComponent(match[2]!) }
@@ -119,7 +126,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
       main.replaceChildren(el('section', {}, heading, retry))
       heading.focus({ preventScroll: true })
     }
-    if (active) render()
+    if (active) render(leavingLook && screen === 'home' ? 'edit-look' : undefined)
     window.scrollTo(0, 0)
   }
 
@@ -128,6 +135,11 @@ export function mountApp(root: HTMLElement, store = skierStore) {
     active = skier
     renderIdentity(skier)
   })
+  function escape(event: KeyboardEvent) {
+    if (event.key === 'Escape' && !event.isComposing)
+      main.querySelector<HTMLButtonElement>('.look-cancel')?.click()
+  }
+  window.addEventListener('keydown', escape)
   window.addEventListener('hashchange', route)
   // If this fails, older saves still play and the next change retries.
   store.upgrade()
@@ -135,6 +147,7 @@ export function mountApp(root: HTMLElement, store = skierStore) {
   return () => {
     main.replaceChildren()
     unsubscribe()
+    window.removeEventListener('keydown', escape)
     window.removeEventListener('hashchange', route)
   }
 }

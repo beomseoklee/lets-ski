@@ -344,6 +344,6 @@ it('uses the gear saved at the start for the entire race', () => {
   expect(store.update(skier.id, s => equip(s, 'suit-1')).ok).toBe(true)
   tick(4)
   expect(factory).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), options.art.textures,
-    expect.objectContaining({ suit: expect.objectContaining({ id: 'suit-2' }) }))
+    expect.objectContaining({ suit: expect.objectContaining({ id: 'suit-2' }) }), expect.arrayContaining([skier.look]))
   stop()
 })

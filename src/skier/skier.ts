@@ -1,3 +1,4 @@
+import { DEFAULT_LOOK, LOOK_OPTIONS, LOOK_PARTS, type Look } from './look'
 import { CONTROL, EQUIPMENT, FREE_SESSIONS_PER_RACE, LEVEL_GAIN, MAX_ABILITY, MAX_LEVEL, START_ABILITY, START_MONEY, TRAINING_OPTIONS, XP_STEP } from './config'
 import { ABILITIES, SKIER_CLASSES, type Abilities, type Ability, type EquipmentSlot, type Failure, type RaceOutcome, type RaceResult, type Skier, type SkierResult, type TrainingOption } from './types'
 
@@ -9,14 +10,26 @@ function abilities(value: (key: Ability) => number): Abilities {
   return Object.fromEntries(ABILITIES.map(key => [key, value(key)])) as Abilities
 }
 
-export function newSkier(id: string, name: string, createdAt: number): Skier {
+export function newSkier(id: string, name: string, createdAt: number, look = DEFAULT_LOOK): Skier {
   const starter = EQUIPMENT.filter(item => item.tier === 1)
   return {
-    id, name, createdAt, xp: 0, unlockedClass: SKIER_CLASSES[0], money: START_MONEY,
+    id, name, createdAt, look: { ...look }, xp: 0, unlockedClass: SKIER_CLASSES[0], money: START_MONEY,
     baseAbilities: abilities(() => START_ABILITY), freeSessionsUsed: 0, appliedRaceIds: [],
     ownedEquipment: starter.map(item => item.id),
     equipped: Object.fromEntries(starter.map(item => [item.slot, item.id])) as Record<EquipmentSlot, string>,
   }
+}
+
+export function validLook(value: unknown): value is Look {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    && Object.keys(value).length === LOOK_PARTS.length
+    && LOOK_PARTS.every(part => Object.hasOwn(value, part)
+      && LOOK_OPTIONS[part].some(option => option.id === (value as Look)[part]))
+}
+
+export function changeLook(skier: Skier, look: Look): SkierResult {
+  return validLook(look) ? { ok: true, skier: { ...skier, look: { ...look } } }
+    : fail('invalid-look', 'Choose a valid option for each part.')
 }
 
 // Advancing from level L costs L * XP_STEP. Thresholds are triangular numbers.

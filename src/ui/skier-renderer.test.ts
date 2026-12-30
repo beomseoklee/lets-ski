@@ -1,3 +1,5 @@
+import { SHOWCASE } from '../race/config'
+import { DEFAULT_LOOK } from '../skier/look'
 import * as T from 'three'
 import { expect, it, vi } from 'vitest'
 import { createSkierRenderer } from './skier-renderer'
@@ -86,5 +88,43 @@ it('moves the side facing the viewer right on a positive turn and left on a nega
   expect(across(0)).toBeCloseTo(0)
   expect(across(.4)).toBeGreaterThan(.05)
   expect(across(-.8)).toBeLessThan(-.05)
+  view.dispose()
+})
+
+it('shows the player bare only for face focus and keeps the supplied rival face by lineup index', () => {
+  const canvas = document.createElement('canvas')
+  Object.defineProperties(canvas, { clientWidth: { value: 400 }, clientHeight: { value: 250 } })
+  const view = createSkierRenderer(canvas, [6, 0], [{ ...DEFAULT_LOOK, skin: 'skin-6' }, undefined])
+  const ids = { helmet: 'helmet-4', skis: 'skis-2', boots: 'boots-1', poles: 'poles-1', suit: 'suit-1' }
+  for (const focus of ['face', 'helmet', undefined] as const) {
+    view.wear(ids, focus, { ...DEFAULT_LOOK, skin: 'skin-1' })
+    view.draw(0)
+    const [scene, camera] = render.mock.lastCall!
+    expect(scene.getObjectsByProperty('name', 'helmet')).toHaveLength(focus === 'face' ? 0 : 2)
+    const colors = scene.getObjectsByProperty('name', 'head').map(head =>
+      new T.Color().fromBufferAttribute((head as T.Mesh).geometry.getAttribute('color'), 2 * 16 * 4).getHex())
+    expect(colors).toEqual([0x54301f, 0xffdfca])
+    if (focus === 'face') expect(camera.top).toBeLessThan(.23)
+  }
+  view.dispose()
+})
+
+it('preserves a face turn across edits and helmet toggles and resets on shop changes', () => {
+  const canvas = document.createElement('canvas')
+  Object.defineProperties(canvas, { clientWidth: { value: 300 }, clientHeight: { value: 300 } })
+  const view = createSkierRenderer(canvas)
+  const ids = { helmet: 'helmet-1', skis: 'skis-2', boots: 'boots-1', poles: 'poles-1', suit: 'suit-1' }
+  function show(slot: 'face' | 'helmet' | 'boots', turn = 0) {
+    view.wear(ids, slot, { ...DEFAULT_LOOK, skin: turn ? 'skin-1' : 'skin-2' })
+    view.draw(turn)
+    return render.mock.lastCall![0].getObjectByName('hips')!.parent!.rotation.y
+  }
+  const turned = show('face', .76)
+  expect(show('face')).toBe(turned)
+  expect(show('helmet')).toBe(turned)
+  expect(show('face')).toBe(turned)
+  ids.helmet = 'helmet-3'
+  expect(show('helmet')).toBe(SHOWCASE.helmet.angle)
+  expect(show('boots')).toBe(SHOWCASE.boots.angle)
   view.dispose()
 })

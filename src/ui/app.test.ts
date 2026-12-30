@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSkierStore, EQUIPMENT, LEGACY_KEY, STORAGE_KEY, TRAINING_OPTIONS } from '../skier'
 import { mountApp } from './app'
+import { createSkierRenderer } from './skier-renderer'
+
+vi.mock('./skier-renderer', () => ({ createSkierRenderer: vi.fn() }))
 
 const root = document.createElement('div')
 const store = createSkierStore(() => localStorage)
@@ -28,7 +31,8 @@ function control(key: string) {
   return root.querySelector<HTMLButtonElement>(`[data-focus-key="${key}"]`)!
 }
 function create(name: string) {
-  const input = root.querySelector<HTMLInputElement>('.slot input')!
+  root.querySelector<HTMLButtonElement>('.slot [data-focus-key^="new-"]')?.click()
+  const input = root.querySelector<HTMLInputElement>('.look-name input')!
   input.value = name
   input.form!.requestSubmit()
 }
@@ -38,14 +42,15 @@ function navigate(hash: string) {
 }
 
 it('validates names, fills five slots and offers no sixth', () => {
-  const input = root.querySelector<HTMLInputElement>('.slot input')!
+  control('new-slot-1').click()
+  const input = root.querySelector<HTMLInputElement>('.look-name input')!
   expect(input.maxLength).toBe(20)
   create(' ')
   expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBeTruthy()
   for (let i = 1; i <= 5; i++) {
     create('Skier ' + i)
     control('nav-select').click()
-    expect(root.querySelectorAll('.slot input')).toHaveLength(5 - i)
+    expect(root.querySelectorAll('.slot [data-focus-key^="new-"]')).toHaveLength(5 - i)
   }
   expect(root.querySelectorAll('article')).toHaveLength(5)
   expect(root.textContent).toContain('All five slots')
@@ -66,7 +71,7 @@ it('renders names literally and manages focus through cancel and delete', () => 
   control('slot-1-keep').click()
   remove.click()
   control('slot-1-confirm').click()
-  expect(root.querySelectorAll('.slot input')).toHaveLength(5)
+  expect(root.querySelectorAll('.slot [data-focus-key^="new-"]')).toHaveLength(5)
   expect(document.activeElement).toBe(root.querySelector('h2'))
 })
 
@@ -131,7 +136,7 @@ it('keeps failed edits intact and restores focus after successful edits', () => 
   expect(document.activeElement).toBe(root.querySelector('h2'))
 })
 
-it.each(['broken', '{"version":5}'])('backs up %s only after confirmation', raw => {
+it.each(['broken', '{"version":6}'])('backs up %s only after confirmation', raw => {
   localStorage.setItem(STORAGE_KEY, raw)
   reload()
   control('reset').click()
@@ -140,7 +145,7 @@ it.each(['broken', '{"version":5}'])('backs up %s only after confirmation', raw 
   expect(Object.values(localStorage)).toContain(raw)
   expect(Object.keys(localStorage).sort()).toEqual(
     [STORAGE_KEY, expect.stringContaining(STORAGE_KEY + '.backup.')])
-  expect(root.querySelectorAll('.slot input')).toHaveLength(5)
+  expect(root.querySelectorAll('.slot [data-focus-key^="new-"]')).toHaveLength(5)
 })
 
 it('backs up damaged entries and retries failed reads', () => {
@@ -155,7 +160,7 @@ it('backs up damaged entries and retries failed reads', () => {
   expect(root.textContent).toContain('backup copy')
   control('slot-1-confirm').click()
   expect(Object.values(localStorage)).toContain('null')
-  expect(root.querySelectorAll('.slot input')).toHaveLength(5)
+  expect(root.querySelectorAll('.slot [data-focus-key^="new-"]')).toHaveLength(5)
 })
 
 it('returns to the previous screen with browser Back', async () => {
@@ -219,12 +224,12 @@ it('keeps only the app and connected preview subscribed and removes both on unmo
   create('Ada')
   for (let i = 0; i < 5; i++) {
     control('nav-compete').click()
-    expect(unsubscribe).toHaveBeenCalledTimes(2 * i + 1)
+    expect(unsubscribe).toHaveBeenCalledTimes(2 * i + 2)
     control('nav-home').click()
-    expect(spy).toHaveBeenCalledTimes(2 * i + 4)
+    expect(spy).toHaveBeenCalledTimes(2 * i + 5)
   }
   unmount()
-  expect(unsubscribe).toHaveBeenCalledTimes(12)
+  expect(unsubscribe).toHaveBeenCalledTimes(13)
 })
 
 function checkArt(selector: string, path: string, width: number, height: number) {
@@ -321,4 +326,88 @@ it('guides a new skier from free training to racing and shows full shortfalls', 
   expect(poles.textContent).toContain('Need $400 more')
   expect(poles.textContent).toContain('Strength 10.6 to 13.6')
   expect(poles.textContent).toContain('Stamina 10 to 13')
+})
+
+const escape = () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+const choice = (value: string) => root.querySelector<HTMLInputElement>(`[value="${value}"]`)!
+
+it('discards create drafts and returns focus to the selected slot without WebGL', () => {
+  vi.stubGlobal('WebGL2RenderingContext', undefined)
+  const open = control('new-slot-4')
+  for (const cancel of [escape, () => root.querySelector<HTMLButtonElement>('.look-cancel')!.click()]) {
+    open.click()
+    expect(document.activeElement).toBe(root.querySelector('.look-name input'))
+    expect(root.querySelectorAll('.slot')).toHaveLength(0)
+    expect(root.querySelectorAll('skier-view')).toHaveLength(1)
+    expect(root.querySelector('skier-view img')).toBeTruthy()
+    expect(root.querySelector('canvas')).toBeNull()
+    expect([...root.querySelectorAll('fieldset legend')].map(node => node.textContent)).toEqual([
+      'Skin tone', 'Eyes', 'Eye color', 'Nose', 'Mouth', 'Hair style', 'Hair color',
+    ])
+    expect(root.querySelectorAll('input:checked')).toHaveLength(7)
+    expect(choice('hair-short').checked).toBe(true)
+    choice('hair-curly').focus()
+    choice('hair-curly').click()
+    expect(root.querySelector('skier-view')?.getAttribute('aria-label')).toContain('Curly')
+    cancel()
+    expect(document.activeElement).toBe(open)
+    expect(root.querySelector('skier-view')).toBeNull()
+    expect(localStorage.length).toBe(0)
+  }
+})
+
+it('creates by form submission and discards edits on Cancel, Escape and Back before saving', async () => {
+  control('new-slot-1').click()
+  choice('hair-curly').click()
+  create('Ava')
+  const home = location.hash
+  const id = home.split('/')[2]!
+  const before = localStorage.getItem(STORAGE_KEY)
+  for (const cancel of [escape, () => root.querySelector<HTMLButtonElement>('.look-cancel')!.click(), async () => {
+    const changed = new Promise<void>(resolve => window.addEventListener('hashchange', () => resolve(), { once: true }))
+    history.back()
+    await changed
+  }]) {
+    control('edit-look').click()
+    expect(location.hash).toBe('#/look/' + id)
+    expect(root.querySelectorAll('skier-view')).toHaveLength(1)
+    expect(choice('hair-curly').checked).toBe(true)
+    choice('hair-long').click()
+    await cancel()
+    expect(location.hash).toBe(home)
+    expect(document.activeElement).toBe(control('edit-look'))
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(before)
+  }
+  control('edit-look').click()
+  reload()
+  choice('eyes-wide').click()
+  root.querySelector('form')!.requestSubmit()
+  expect(location.hash).toBe(home)
+  expect(document.activeElement).toBe(control('edit-look'))
+  expect(root.querySelector('[role=status]')?.textContent).toBe('Look saved.')
+  expect(store.get(id)).toMatchObject({ skier: { look: { hair: 'hair-curly', eyes: 'eyes-wide' } } })
+})
+
+it('uses one renderer through option and helmet changes and releases it before Home', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {})
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: true }))
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const factory = vi.mocked(createSkierRenderer)
+  const wear = vi.fn(), dispose = vi.fn()
+  factory.mockImplementation(() => ({ draw: vi.fn(), wear, dispose }))
+  control('new-slot-2').click()
+  await vi.dynamicImportSettled()
+  const helmet = root.querySelector<HTMLInputElement>('input[type=checkbox]')!
+  expect(helmet.checked).toBe(false)
+  expect(wear).toHaveBeenLastCalledWith(expect.anything(), 'face', expect.objectContaining({ hair: 'hair-short' }))
+  choice('hair-bob').click()
+  helmet.click()
+  expect(wear).toHaveBeenLastCalledWith(expect.objectContaining({ helmet: 'helmet-1' }), 'helmet', expect.objectContaining({ hair: 'hair-bob' }))
+  expect(factory).toHaveBeenCalledOnce()
+  expect(dispose).not.toHaveBeenCalled()
+  create('Sue')
+  expect(dispose).toHaveBeenCalledOnce()
+  await vi.dynamicImportSettled()
+  expect(factory).toHaveBeenCalledTimes(2)
+  expect(wear).toHaveBeenLastCalledWith(expect.anything(), undefined, expect.objectContaining({ hair: 'hair-bob' }))
 })

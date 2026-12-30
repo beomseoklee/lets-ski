@@ -1,10 +1,11 @@
+import { DEFAULT_LOOK } from './look'
 import { checksumMatches, skierChecksum } from './checksum'
 import { EQUIPMENT, MAX_ABILITY, MAX_NAME_LENGTH } from './config'
-import { validAmount } from './skier'
+import { validAmount, validLook } from './skier'
 import { ABILITIES, EQUIPMENT_SLOTS, SKIER_CLASSES, type Skier } from './types'
 
 /** Shared by browser saves and exported files. */
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 export const CHANGED_MESSAGE = "This skier's data was changed or damaged, so it can't be played or exported."
 const legacyAbilities = ['speed', 'turning', 'balance', 'stamina'] as const
 export const nonblank = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
@@ -22,6 +23,7 @@ export function damage(value: unknown, schema = SAVE_VERSION): string | undefine
     return 'Invalid money, XP or class.'
   if (!uniqueStrings(value.appliedRaceIds)) return 'Invalid race history.'
   if (schema >= 2 && !validAmount(value.freeSessionsUsed)) return 'Invalid free session count.'
+  if (schema >= 5 && !validLook(value.look)) return 'Invalid look.'
   const base = value.baseAbilities
   const keys = schema < 3 ? legacyAbilities : ABILITIES
   if (!record(base) || Object.keys(base).length !== keys.length || !keys.every(key => {
@@ -39,16 +41,18 @@ export function damage(value: unknown, schema = SAVE_VERSION): string | undefine
 
 export interface SealedSkier { skier: Skier, checksum: string }
 
-export function seal(skier: Skier): SealedSkier {
+export function seal(skier: Skier, version: number): SealedSkier {
   // Sign what a reader will parse back, not in-memory details that JSON drops.
   const data = JSON.parse(JSON.stringify(skier)) as Skier
-  return { skier: data, checksum: skierChecksum(data, SAVE_VERSION) }
+  return { skier: data, checksum: skierChecksum(data, version) }
 }
 
 /** Returns the skier only when the row is intact. */
-export function unseal(row: unknown): Skier | undefined {
-  if (!record(row) || Object.keys(row).length !== 2 || !('checksum' in row) || damage(row.skier)) return
+export function unseal(row: unknown, version: number): Skier | undefined {
+  if (!record(row) || Object.keys(row).length !== 2 || !('checksum' in row) || damage(row.skier, version)) return
   try {
-    if (checksumMatches(row.skier, SAVE_VERSION, row.checksum)) return row.skier as Skier
+    if (!checksumMatches(row.skier, version, row.checksum)) return
+    const skier = row.skier as Skier
+    return version === 4 ? { ...skier, look: { ...DEFAULT_LOOK } } : skier
   } catch { /* Absurdly nested extra fields can exhaust the stack. */ }
 }

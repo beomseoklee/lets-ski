@@ -1,7 +1,8 @@
 export * from './types'
+export * from './look'
 export * from './config'
 export {
-  levelForXp, xpForLevel, getLevel, getLevelProgress,
+  newSkier, changeLook, levelForXp, xpForLevel, getLevel, getLevelProgress,
   getBaseAbilities, getEquipmentBonuses, getEffectiveAbilities,
   getControlProfile, getSkierControlProfile, getFreeSessionsLeft, NO_FREE_SESSIONS_MESSAGE, train, buyEquipment, equip,
   previewEquipment, previewTraining, applyRaceResult,

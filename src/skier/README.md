@@ -34,6 +34,12 @@ through `SKIER_CLASSES` in order of rank. Omit it for runs without an unlock.
 
 New skiers start with $0, three free sessions and 10 points in each ability.
 
+- `newSkier(id, name, now, look = DEFAULT_LOOK)` and `store.create(name, look?)`
+  use the seven parts in `LOOK_PARTS`. Each part takes one of its own IDs from
+  `LOOK_OPTIONS`. Keep these IDs stable across releases. Missing or extra parts
+  and unknown options invalidate a version 5 row even with a matching checksum.
+  `store.update(id, s => changeLook(s, look))` changes only appearance for free.
+  The pure action returns `invalid-look` for invalid choices.
 - `getBaseAbilities(skier)`, `getEquipmentBonuses(skier)` and
   `getEffectiveAbilities(skier)` return full records keyed by `ABILITIES`.
   Effective values cap the sum at 100.
@@ -91,31 +97,34 @@ tier 1 at creation. Poles grant equal bonuses to stamina and strength
 
 `skierStore` accesses window.localStorage lazily. For another backend use
 `createSkierStore(storageOrGetter)`. `STORAGE_KEY` contains
-`{ version: 4, skiers: [{ skier, checksum }, ...] }`. Creation timestamps are Unix milliseconds.
+`{ version: 5, skiers: [{ skier, checksum }, ...] }`. Creation timestamps are Unix milliseconds.
 Every failure includes `ok: false`, a code and a user-readable message.
 
 Versions 1 and 2 require exactly speed, turning, balance and stamina.
 Later versions also require strength. Version 2 and later require a nonnegative
 safe integer `freeSessionsUsed`. Counts above the current limit remain valid.
-Reads migrate valid older skiers in memory, adding `START_ABILITY` strength
-and setting usage to zero for version 1. All other fields stay unchanged.
 
-Ordinary reads never write. Version 4 lives under `STORAGE_KEY` (`lets-ski.save`).
-Older versions live under `LEGACY_KEY` (`lets-ski.skiers`), which is never written
-or removed, so it is the exact backup of the old save. While the new key is absent,
-the store reads and migrates the old one. `mountApp` calls `upgrade()` once at
-startup to write the result under the new key. If that fails, the old save stays
-as it is, the game continues from the migrated copy in memory, and the next change
-tries again. Once the new key exists, even with no skiers, only it counts. Deleting
-every skier or starting over therefore leaves an empty version 4 save.
+The first existing key wins, even for an empty string or unreadable data.
 
-- A tab or build with the older game keeps using the old key. It can't read or harm
-  the new save, and progress made there after the upgrade isn't carried over.
-- To return to the old save, export any new skiers worth keeping, then remove
-  `lets-ski.save` in the browser's storage tools and reload. The old save is
-  migrated again, and the exported skiers can be imported.
+1. `STORAGE_KEY` (`lets-ski.save-5`) holds version 5.
+2. `V4_KEY` (`lets-ski.save`) holds version 4. Verify each row against the
+   version 4 fields and checksum before adding `DEFAULT_LOOK`.
+3. `LEGACY_KEY` (`lets-ski.skiers`) holds versions 1–3. Add strength at
+   `START_ABILITY` for versions 1–2 and zero sessions used for version 1.
+   Add `DEFAULT_LOOK` to all three. Keep all other fields.
 
-Damaged entries retain their original text and stay damaged after an upgrade.
+Ordinary reads migrate in memory. At startup `mountApp` calls `upgrade()` to
+write intact rows with version 5 checksums. If writing fails, the next change
+tries again. Failed rows keep their original text and receive no new checksum.
+If a misplaced row already has a valid version 5 checksum, the optional
+`legacyDamage` index list keeps it flagged after copying.
+
+The game never writes or removes either older key. An old tab keeps using its
+own save. Later writes there cannot change or lock version 5, and progress in
+that tab stays separate. Deleting every skier or starting over leaves an empty
+version 5 save. To migrate again, export progress worth keeping, remove
+`lets-ski.save-5` in browser storage and reload. Version 4 still takes precedence
+over versions 1–3.
 
 ### Checksums
 
@@ -125,14 +134,14 @@ with a missing or wrong checksum is listed as damaged. It can't be played,
 changed or exported, and other skiers still work. Its text is kept until the
 player confirms removal, which makes a backup.
 
-Under the new key, an envelope relabeled as version 1 to 3 gets no exemption:
-its skiers count as changed.
+Under either checksummed key, an older envelope version marks its rows as
+changed. A higher version returns `newer-version`.
 
 **This stops casual editing and catches accidental damage. It is not security.**
 The key ships in the page's code, so anyone who reads the code can compute valid
 checksums. These also still work:
 
-- removing `lets-ski.save` and editing the old save, which has no checksums,
+- removing both checksummed keys and editing the unsigned version 1–3 save,
   because that looks like a first upgrade
 - restoring an older genuine save or export to undo a purchase or a bad spell
 - running the game's own code from the browser console
@@ -141,8 +150,10 @@ Changing the key or the canonical form invalidates every existing save and expor
 
 ### Export and import
 
-A file is readable JSON: `{ format: 'lets-ski-skiers', version: 4, skiers: [{ skier, checksum }] }`,
-with the same rows as the save. No version below 4 was ever exported, so import refuses them.
+A file is readable JSON: `{ format: 'lets-ski-skiers', version: 5, skiers: [{ skier, checksum }] }`,
+with the same rows as the save. Import verifies version 4 files before adding
+the default look. Relabeling a file invalidates its checksums. Import refuses
+versions below 4 and reports `newer-file` above 5.
 
 - `exportSkier(id)` and `exportAll()` return `{ filename, text, count, skipped }`.
   Damaged skiers are left out and counted in `skipped`.
@@ -173,7 +184,7 @@ with the same rows as the save. No version below 4 was ever exported, so import 
   preserves unrelated entries from that read. localStorage cannot lock across
   tabs, so simultaneous read-modify-write operations can still race.
 - `corrupt-save` and `newer-version` block ordinary writes. Explicit
-  `resetCorruptSave()` backs up the original string before starting empty (an old save is already kept under `LEGACY_KEY`).
+  `resetCorruptSave()` backs up the original string before starting empty (an older key serves as its own backup).
   For readable saves, `removeDamaged(index)` backs up just that entry before
   removing it. Both return `backupKey` on success. Refresh indices after edits.
   Storage errors return `save-failed`. If the final write fails after backup,

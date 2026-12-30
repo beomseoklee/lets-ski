@@ -1,20 +1,22 @@
+import { DEFAULT_LOOK } from './look'
 import { MAX_NAME_LENGTH, MAX_SKIERS, START_ABILITY } from './config'
 import { CHANGED_MESSAGE, damage, nonblank, record, SAVE_VERSION as version, seal, unseal, validName } from './record'
-import { applyRaceResult, fail, newSkier, validAmount } from './skier'
+import { applyRaceResult, fail, newSkier, validAmount, validLook } from './skier'
 import { exportFile, parseFile } from './transfer'
 import type { DamagedEntry, ExportFile, ImportItem, ImportPlan, RaceOutcome, RaceResult, Result, Skier, SkierResult } from './types'
 
-export const STORAGE_KEY = 'lets-ski.save'
+export const STORAGE_KEY = 'lets-ski.save-5'
+export const V4_KEY = 'lets-ski.save'
 /** Versions 1 to 3. Read until STORAGE_KEY exists, never written, so older games keep working on their own save. */
 export const LEGACY_KEY = 'lets-ski.skiers'
 
 function migrate(skier: Skier, schema: number): Skier {
   return {
-    ...skier, freeSessionsUsed: schema === 1 ? 0 : skier.freeSessionsUsed,
+    ...skier, look: { ...DEFAULT_LOOK }, freeSessionsUsed: schema === 1 ? 0 : skier.freeSessionsUsed,
     baseAbilities: schema < 3 ? { ...skier.baseAbilities, strength: START_ABILITY } : skier.baseAbilities,
   }
 }
-const pack = (skier: Skier) => JSON.stringify(seal(skier))
+const pack = (skier: Skier) => JSON.stringify(seal(skier, version))
 
 function generateId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -44,27 +46,29 @@ function rawEntries(raw: string) {
 
 type Listing = { skiers: Skier[], damaged: DamagedEntry[] }
 type Snapshot = Listing & {
-  entries: string[], indices: Map<string, number>
+  entries: string[], legacyDamage: number[], indices: Map<string, number>
 }
 const corrupt = () => fail('corrupt-save', 'The save is unreadable. Back it up and reset to start over.')
 const failed = () => fail('save-failed', 'Cannot access or write saves. Check browser permissions and free space.')
 const missing = ({ damaged }: Listing, id?: string) => id !== undefined && damaged.some(entry => entry.id === id)
   ? fail('damaged', CHANGED_MESSAGE) : fail('not-found', 'The requested save entry was not found.')
 
-function parse(raw: string | null, legacy: boolean): Result<Snapshot> {
-  const state: Snapshot = { skiers: [], damaged: [], entries: [], indices: new Map() }
+function parse(raw: string | null, key: string): Result<Snapshot> {
+  const legacy = key === LEGACY_KEY
+  const expected = legacy ? 3 : key === V4_KEY ? 4 : version
+  const state: Snapshot = { skiers: [], damaged: [], entries: [], legacyDamage: [], indices: new Map() }
   if (raw === null) return { ok: true, ...state }
   let data: unknown
   try { data = JSON.parse(raw) } catch { return corrupt() }
   if (!record(data)) return corrupt()
-  if (typeof data.version === 'number' && data.version > (legacy ? 3 : version))
+  if (typeof data.version === 'number' && data.version > expected)
     return fail('newer-version', 'This save requires a newer version of the game.')
   const schema = data.version
-  if ((schema !== 1 && schema !== 2 && schema !== 3 && schema !== version) || !Array.isArray(data.skiers)
+  if ((schema !== 1 && schema !== 2 && schema !== 3 && schema !== 4 && schema !== version) || !Array.isArray(data.skiers)
     || data.skiers.length > MAX_SKIERS) return corrupt()
   const rows: unknown[] = data.skiers
   let legacyDamage: number[] = []
-  if (legacy && schema === 3 && 'legacyDamage' in data) {
+  if (((legacy && schema === 3) || (key === STORAGE_KEY && schema === version)) && 'legacyDamage' in data) {
     const indices = data.legacyDamage
     if (Object.keys(data).length !== 3 || !Array.isArray(indices)
       || !indices.every(i => validAmount(i) && i < rows.length)) return corrupt()
@@ -73,7 +77,13 @@ function parse(raw: string | null, legacy: boolean): Result<Snapshot> {
   state.entries = rawEntries(raw)
   if (state.entries.length !== rows.length) return corrupt()
   const checked = rows.map((row, index): Skier | string => {
-    if (!legacy) return (schema === version && unseal(row)) || CHANGED_MESSAGE
+    if (!legacy) {
+      if (legacyDamage.includes(index)) return CHANGED_MESSAGE
+      const skier = schema === expected && unseal(row, schema)
+      if (!skier) return CHANGED_MESSAGE
+      if (expected === 4) state.entries[index] = pack(skier)
+      return skier
+    }
     if (legacyDamage.includes(index)) return 'Damaged in an earlier save.'
     const reason = damage(row, schema)
     if (reason) return reason
@@ -86,6 +96,9 @@ function parse(raw: string | null, legacy: boolean): Result<Snapshot> {
       && checked.some((other, i) => i !== index && typeof other !== 'string' && other.id === result.id)
     if (typeof result === 'string' || duplicate) {
       const row = rows[index]
+      // A misplaced v5 row would otherwise become playable when copied verbatim.
+      if (typeof result === 'string' && (schema !== version || legacyDamage.includes(index))
+        && unseal(row, version)) state.legacyDamage.push(index)
       const fields = record(row) && record(row.skier) ? row.skier : row
       const text = (key: string) => record(fields) && typeof fields[key] === 'string' ? fields[key] : undefined
       state.damaged.push({ index, id: text('id'), name: text('name'),
@@ -115,22 +128,26 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
     }
   }
 
-  function access<T>(fn: (store: Storage, raw: string | null, legacy: boolean) => Result<T>): Result<T> {
+  function access<T>(fn: (store: Storage, raw: string | null, key: string) => Result<T>): Result<T> {
     try {
       const store = typeof storage === 'function' ? storage() : storage
-      const saved = store.getItem(STORAGE_KEY)
-      return saved === null ? fn(store, store.getItem(LEGACY_KEY), true) : fn(store, saved, false)
+      for (const key of [STORAGE_KEY, V4_KEY]) {
+        const raw = store.getItem(key)
+        if (raw !== null) return fn(store, raw, key)
+      }
+      return fn(store, store.getItem(LEGACY_KEY), LEGACY_KEY)
     } catch { return failed() }
   }
   function read<T>(fn: (state: Snapshot, store: Storage) => Result<T>): Result<T> {
-    return access<T>((store, raw, legacy) => {
-      const state = parse(raw, legacy)
+    return access<T>((store, raw, key) => {
+      const state = parse(raw, key)
       return state.ok ? fn(state, store) : state
     })
   }
-  function write(store: Storage, { entries }: Snapshot, removed?: string) {
+  function write(store: Storage, { entries, legacyDamage }: Snapshot, removed?: string) {
     const backupKey = removed === undefined ? undefined : backup(store, removed)
-    store.setItem(STORAGE_KEY, `{"version":${version},"skiers":[${entries.join(',')}]}`)
+    const flags = legacyDamage.length ? `,"legacyDamage":[${legacyDamage.join(',')}]` : ''
+    store.setItem(STORAGE_KEY, `{"version":${version},"skiers":[${entries.join(',')}]${flags}}`)
     return backupKey
   }
   function backup(store: Storage, raw: string) {
@@ -167,6 +184,7 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
     return read<{ backupKey?: string }>((state, store) => {
       const index = indexOf(state)
       if (index === undefined) return missing(state)
+      state.legacyDamage = state.legacyDamage.filter(i => i !== index).map(i => i > index ? i - 1 : i)
       const [removed] = state.entries.splice(index, 1)
       const backupKey = write(store, state, damaged ? removed : undefined)
       return { ok: true, backupKey }
@@ -186,10 +204,10 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
     return { ok: true, plan: { text, saved, items, needed, free, fits: needed <= free } }
   }
   return {
-    /** Copies a save from before version 4 to the new key, with checksums. Call once at startup. */
-    upgrade: () => access<{ upgraded: boolean }>((store, raw, legacy) => {
-      if (raw === null || !legacy) return { ok: true, upgraded: false }
-      const state = parse(raw, legacy)
+    /** Copies a save from before version 5 to the new key, with checksums. Call once at startup. */
+    upgrade: () => access<{ upgraded: boolean }>((store, raw, key) => {
+      if (raw === null || key === STORAGE_KEY) return { ok: true, upgraded: false }
+      const state = parse(raw, key)
       if (!state.ok) return state
       write(store, state)
       return { ok: true, upgraded: true }
@@ -201,17 +219,17 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
     exportAll: () => read<ExportFile & { skipped: number }>(({ skiers, damaged }) =>
       exported(skiers, true, damaged.length)),
     /** Checks a file and describes the import without changing anything. */
-    previewImport: (text: string) => access<{ plan: ImportPlan }>((_, raw, legacy) => {
-      const state = parse(raw, legacy)
+    previewImport: (text: string) => access<{ plan: ImportPlan }>((_, raw, key) => {
+      const state = parse(raw, key)
       return state.ok ? planImport(state, raw, text) : state
     }),
     /** Adds every skier in the file with one write, or changes nothing. */
     importSkiers(plan: ImportPlan, replace: boolean): Result<{ skiers: Skier[] }> {
       const replaced: Skier[] = []
-      const result = access<{ skiers: Skier[] }>((store, raw, legacy) => {
+      const result = access<{ skiers: Skier[] }>((store, raw, key) => {
         if (raw !== plan.saved)
           return fail('save-changed', 'Your skiers changed since this preview. Choose the file again.')
-        const state = parse(raw, legacy)
+        const state = parse(raw, key)
         if (!state.ok) return state
         const checked = planImport(state, raw, plan.text)
         if (!checked.ok) return checked
@@ -241,10 +259,11 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
       const skier = state.skiers.find(s => s.id === id)
       return skier ? { ok: true, skier } : missing(state, id)
     }),
-    create: (name: string) => read<{ skier: Skier }>((state, store) => {
+    create: (name: string, look = DEFAULT_LOOK) => read<{ skier: Skier }>((state, store) => {
       if (state.entries.length >= MAX_SKIERS) return fail('slots-full', 'All skier slots are occupied.')
       if (!nonblank(name) || !validName(name.trim())) return fail('invalid-name', `Enter 1 to ${MAX_NAME_LENGTH} characters.`)
-      const skier = newSkier(generateId(), name.trim(), Date.now())
+      if (!validLook(look)) return fail('invalid-look', 'Choose a valid option for each part.')
+      const skier = newSkier(generateId(), name.trim(), Date.now(), look)
       if (state.indices.has(skier.id)) return failed()
       state.entries.push(pack(skier))
       write(store, state)
@@ -253,10 +272,10 @@ export function createSkierStore(storage: Storage | (() => Storage)) {
     save: (skier: Skier): SkierResult => update(skier?.id, () => ({ ok: true, skier })),
     delete: (id: string) => remove(state => state.indices.get(id), false),
     removeDamaged: (index: number) => remove(state => state.damaged.find(d => d.index === index)?.index, true),
-    resetCorruptSave: () => access<{ backupKey: string }>((store, raw, legacy) => {
-      if (raw === null || parse(raw, legacy).ok) return fail('healthy-save', 'Use individual removal for readable saves.')
+    resetCorruptSave: () => access<{ backupKey: string }>((store, raw, key) => {
+      if (raw === null || parse(raw, key).ok) return fail('healthy-save', 'Use individual removal for readable saves.')
       // The old key is never written, so it is already the backup.
-      const backupKey = legacy ? LEGACY_KEY : backup(store, raw)
+      const backupKey = key === STORAGE_KEY ? backup(store, raw) : key
       store.setItem(STORAGE_KEY, JSON.stringify({ version, skiers: [] }))
       return { ok: true, backupKey }
     }),

@@ -30,7 +30,7 @@ function fullArt() {
   }
 }
 
-it('gives the player a red jacket and navy helmet and keeps rivals clear of both reds', () => {
+it('gives the player the grey starter kit and preserves the seven rival colours', () => {
   function colours(id: number) {
     const { root, body } = skier(id)
     const shader = { uniforms: {}, vertexShader: T.ShaderLib.standard.vertexShader } as T.WebGLProgramParametersWithUniforms
@@ -46,6 +46,10 @@ it('gives the player a red jacket and navy helmet and keeps rivals clear of both
       }
       throw new Error('Missing suit colour on ' + name)
     }
+    if (id) {
+      expect(palette[3]!.getHex()).toBe(0xf5fcff)
+      expect(palette[5]!.getHex()).toBe(0x142846)
+    }
     return { jacket: colour('torso'), helmet: colour('helmet'), trousers: colour('thigh'), skis: colour('ski') }
   }
   function distance(a: T.Color, b: T.Color) {
@@ -55,17 +59,16 @@ it('gives the player a red jacket and navy helmet and keeps rivals clear of both
   }
 
   const player = colours(0)
-  expect(distance(player.jacket, new T.Color(0xf0201a))).toBeLessThan(.1)
-  expect(distance(player.helmet, new T.Color(0x1f2f5e))).toBeLessThan(.1)
-  expect(player.trousers.getHex()).toBe(0x1f2f5e)
-  expect(player.skis.getHex()).toBe(0xf0201a)
+  expect(distance(player.jacket, new T.Color(0x74767d))).toBeLessThan(.1)
+  expect(distance(player.helmet, new T.Color(0x6b6d75))).toBeLessThan(.1)
+  expect(player.trousers.getHex()).toBe(0x4f6f97)
+  expect(player.skis.getHex()).toBe(0x4674a3)
   const rivals = [0x0958d4, 0x388646, 0xf2b90c, 0x7135be, 0x07889c, 0x80542e, 0xce318e]
   for (let id = 1; id < 8; id++) {
     const { jacket, helmet, trousers } = colours(id)
     expect(jacket.getHex()).toBe(rivals[id - 1])
     expect(helmet.getHex()).toBe(jacket.getHex())
-    expect(trousers.getHex()).toBe(jacket.getHex())
-    expect(distance(jacket, player.jacket)).toBeGreaterThan(.4)
+    expect(trousers.getHex()).toBe(0x142846)
     expect(distance(jacket, new T.Color(0xed180e))).toBeGreaterThan(.4)
   }
 })

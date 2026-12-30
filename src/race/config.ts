@@ -261,6 +261,7 @@ export const NATURE = {
 export const SHOWCASE = {
   speed: .36, step: Math.PI / 6, spacing: 2.3, // rad/s, radians, metres between stands
   full:   { height: .78, span: 2.33, pitch: 1.12, angle: .55 },
+  face:   { height: 1.585, span: .39, pitch: .12, angle: .14 },
   helmet: { height: 1.56, span: .59, pitch: .84, angle: 1.02 },
   suit:   { height: .96, span: 1.64, pitch: .44, angle: .32 },
   boots:  { height: .22, span: .79, pitch: 1.27, angle: .8 },

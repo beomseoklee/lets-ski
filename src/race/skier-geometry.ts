@@ -1,247 +1,130 @@
 import * as T from 'three'
 import { FIGURE as f } from './config'
 import { navy, racerColor, snow, steel, type GearLook } from './gear-look'
+import { DEFAULT_LOOK, LOOK_PARTS, type Look } from '../skier/look'
+import { shape, type Ring } from './figure-shape'
+import { head } from './head'
+import { helmet } from './helmet'
+import { cuff, ski } from './ski'
 
-const jacket = -1, trousers = -2, deck = -3, boot = -4, shell = -5, strap = -6, basket = -7
+const jacket = -1, trousers = -2, basket = -7
 
 // Negative red selects a palette entry, so all seven bibs can share the same geometry.
 export function suitMaterial(id: number, look: GearLook) {
   const suit = racerColor(id, look)
-  const palette = (id ? [suit, suit, navy, navy, suit, navy, suit] :
+  const palette = (id ? [suit, navy, navy, snow, suit, navy, suit] :
     [suit, look.suit.legs, look.skis.deck, look.boots.shell,
       look.helmet.shell, look.helmet.strap, look.poles.basket]).map(hex => new T.Color(hex))
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .64, fog: false })
   material.onBeforeCompile = shader => {
     shader.uniforms.kit = { value: palette }
     shader.vertexShader = 'uniform vec3 kit[7];\n' + shader.vertexShader.replace('#include <color_vertex>',
-      '#include <color_vertex>\nif (color.r < 0.0) vColor.rgb = kit[int(-color.r) - 1];')
+      '#include <color_vertex>\nif (color.r < 0.0) vColor.rgb = kit[int(-color.r) - 1] * color.g;')
   }
   return material
 }
 
-type Ring = [height: number, radius: number, depth?: number, offset?: number, rise?: number, curve?: number]
-const { sin, cos, PI } = Math
-
-// Join elliptical cross sections directly into one indexed mesh per moving part.
-function builder() {
-  const points: number[] = [], colors: number[] = [], indices: number[] = []
-  const tint = new T.Color()
-  function surface(rows: number, sides: number, point: (row: number, angle: number) => [number, number, number, number],
-    start = 0, arc = 2 * PI) {
-    const count = arc === 2 * PI ? sides : sides + 1
-    for (let i = 0; i < rows; i++) {
-      for (let j = 0; j < count; j++) {
-        const [x, y, z, color] = point(i, start + j * arc / sides)
-        const a = points.length / 3, b = a + (j + 1 === count ? 1 - count : 1)
-        points.push(x, y, z)
-        if (color < 0) colors.push(color, 0, 0)
-        else tint.setHex(color).toArray(colors, colors.length)
-        if (i && j < sides) indices.push(a - count, b - count, a, a, b - count, b)
-      }
-    }
-  }
-  function lathe(color: number, rings: Ring[], sides = 16, curve = 0) {
-    surface(rings.length, sides, (i, angle) => {
-      const [y, r, d = r, z = 0, rise = 0, bend = curve] = rings[i]!
-      return [r * sin(angle), y + bend * sin(angle) ** 2 + rise * Math.abs(sin(angle)), z + d * cos(angle), color]
-    })
-  }
-  function panel(color: number, rings: Ring[], angle: number, width: number, lift = .003) {
-    surface(rings.length, Math.ceil(width * 5), (i, a) => {
-      const [y, r, d = r, z = 0] = rings[i]!
-      return [(r + lift) * sin(a), y, z + (d + lift) * cos(a), color]
-    }, angle - width / 2, width)
-  }
-  function ball(color: number, x: number, y: number, z: number, w: number, h: number, d: number, sides = 10) {
-    const steps = sides / 2
-    surface(steps + 1, sides, (i, angle) => {
-      const a = PI * (i / steps - .5), r = cos(a)
-      return [x + w * r * sin(angle), y + h * sin(a), z + d * r * cos(angle), color]
-    })
-  }
-  return { lathe, ball, surface, panel, points, indices, colors }
-}
-
-function shape(build: (tools: ReturnType<typeof builder>) => void) {
-  const tools = builder()
-  build(tools)
-  const { points, colors, indices } = tools
-  const geometry = new T.BufferGeometry()
-  geometry.setIndex(indices)
-  geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geometry.computeVertexNormals()
-  return geometry
-}
+const { sin, cos, PI, abs } = Math
 
 function torso({ yoke, zip }: GearLook['suit']) {
-  return shape(({ lathe, panel }) => {
-    // Roll the hem into the seat, cutting higher over the sides of the hips.
-    const hem: Ring[] = [[-.09, .144, .117, 0, 0, .05], [-.089, .172, .132, 0, 0, .048],
-      [-.078, .19, .145, 0, 0, .041], [-.052, .204, .158, 0, 0, .027]]
-    const waist: Ring[] = [[-.012, .211, .164], [.04, .213, .159], [.17, .19, .14], [.29, .214, .16]]
-    const chest: Ring = [.39, .226, .166]
-    const shoulder: Ring[] = [[.44, .225, .151], [.48, .193, .121], [.524, .095, .08], [.524, 0]]
-    const seam: Ring = yoke === 'panels' ? [.425, .226, .158, 0, -.055] : [.31, .217, .162, 0, .092]
-    if (yoke === 'white' || yoke === 'panels') {
-      lathe(jacket, [...hem, ...waist, seam], 24)
-      lathe(snow, [seam, ...shoulder], 24)
-    } else {
-      lathe(jacket, [...hem, ...waist, chest, ...shoulder], 24)
-      if (yoke === 'stripe') lathe(snow, [[.305, .213, .158], [.316, .227, .166],
-        [.373, .237, .171], [.388, .224, .156]], 24, .04)
-      else lathe(zip, [[.313, .228, .168, 0, .089], [.333, .229, .17, 0, .089]], 24)
-    }
-    for (const side of [-1, 1]) {
-      if (yoke === 'panels') panel(navy, [...waist, [.365, .226, .159]], side * PI / 2, 1.28)
-      if (yoke === 'piping') panel(zip, [...waist, chest], side * 2.22, .055)
-    }
-    if (zip) panel(zip, [...waist, chest, ...shoulder.slice(0, 3)], PI, .086, .007)
-    lathe(yoke === 'white' ? snow : zip ? jacket : navy,
-      [[.49, .099], [.511, .108, .099], [.549, .1, .092], [.555, .084], [.554, 0]])
-    lathe(navy, [[.545, .073], [.621, .069]])
+  const elite = yoke === 'piping', pro = yoke === 'panels', rival = yoke === 'stripe'
+  return shape(({ grid, lathe }) => {
+    const rings: Ring[] = [[-.09, .144, .117, 0, 0, .05], [-.089, .172, .132, 0, 0, .048],
+      [-.078, .19, .145, 0, 0, .041], [-.052, .204, .158, 0, 0, .027],
+      [-.012, .211, .164], [.04, .213, .159], [.055, .21, .157], [.155, .192, .142],
+      [.17, .19, .14], [.29, .214, .16], [.305, .217, .162, 0, rival ? .04 : .085],
+      [rival ? .373 : .32, .222, .165, 0, rival ? .04 : .085], [.435, .225, .154],
+      [.48, .193, .121], [.51, .109, .1], [.516, .108, .099],
+      [.549, .1, .092], [.555, .084, .084], [.554, 0]]
+    // Stations measured from the centre zip, mirrored across the back.
+    const angles = [.046, .28, .52, .74, .782, .95, 1.17, 1.42, 1.65, 1.89, 2.14, 2.39, 2.64, 2.89, PI]
+    const n = angles.length
+    grid(rings.length, 2 * n - 1, (i, j) => {
+      const [y, r, d = r, , rise = 0, curve = 0] = rings[i]!
+      const k = j < n ? j : 2 * n - 2 - j
+      let a = angles[k]!
+      if (pro && (k === 3 || k === 4)) a += i <= 6 ? .15 : -.15
+      if (j < n) a = -a
+      return [r * sin(a), y + rise * abs(sin(a)) + curve * sin(a) ** 2, -d * cos(a)]
+    }, (i, j) => {
+      const k = Math.min(j, 2 * n - 3 - j)
+      if (j === 2 * n - 2 && i >= 4 && zip) return zip
+      if (i >= 14) return elite && i === 16 ? zip : yoke === 'white' ? snow : rival ? navy : jacket
+      if (rival && i === 10 || yoke === 'white' && i >= 10) return snow
+      if (elite && (i === 10 || k === 3 && i >= 4 && i < 10)) return zip
+      if (pro) {
+        if (k === 3 && i === 6) return steel
+        if (k >= 3 && k <= 9 && i < 10) return navy
+        if (k >= 3 && k <= 9 && i >= 11) return snow
+      }
+      return jacket
+    }, true)
+    lathe(navy, [[.545, .071], [.568, .061, .061, -.008], [.604, .051, .051, -.012],
+      [.604, 0]], 16, true)
   })
 }
 
-function limb(suit: GearLook['suit'], part: 'thigh' | 'shin' | 'arm' | 'sleeve', top: number, end: number) {
+function limb(suit: GearLook['suit'], part: 'thigh' | 'shin' | 'arm' | 'sleeve', top: number, end: number,
+  boots?: GearLook['boots']) {
   const leg = part === 'thigh' || part === 'shin'
   const length = leg ? f[part] : part === 'arm' ? f.upperArm : f.forearm
   const { yoke, stripe, zip, pads } = suit
-  return shape(({ lathe, ball, panel }) => {
+  const elite = yoke === 'piping', pro = yoke === 'panels'
+  return shape(tools => {
+    const { grid, lathe } = tools
     const rings: Ring[] = [[-length * .78, end * 1.04], [-length * .32, top * 1.03]]
-    for (let i = 0; i <= 4; i++) {
-      const angle = i * PI / 8
-      rings.unshift([-length - end * sin(angle), end * cos(angle)])
-      rings.push([top * sin(angle), top * cos(angle)])
+    for (let i = 0; i <= 3; i++) {
+      const a = i * PI / 6
+      rings.unshift([-length - end * sin(a), end * cos(a)])
+      rings.push([top * sin(a), top * cos(a)])
     }
-    if (part === 'arm' && (yoke === 'white' || yoke === 'panels')) {
-      const seam: Ring = yoke === 'white' ? [-.186, .071, .071, 0, -.05] : [-.106, .08, .08, 0, -.058]
-      lathe(jacket, [...rings.slice(0, 6), seam], 16)
-      lathe(snow, [seam, ...rings.slice(6)], 16)
-    } else lathe(leg ? trousers : part === 'sleeve' && yoke === 'panels' ? navy : jacket, rings, leg ? 18 : 14)
-    if (part === 'sleeve' && zip) lathe(yoke === 'piping' ? zip : navy, [[-.29, .052], [-.28, .055], [-.24, .057]])
-    if (stripe && (leg || yoke === 'piping')) {
-      const seam = rings.slice(3, 9)
-      panel(stripe, seam, PI / 2, .44)
-      if (yoke === 'piping') panel(zip, seam, 1.83, .095)
+    if (boots) {
+      const y = boots.height - f.ankle - length
+      rings.splice(0, 5, [y - .06, .051], [y, .06], [y + .035, .077])
     }
-    if (pads && part === 'shin') {
-      ball(navy, 0, -.014, -.061, .083, .103, .053, 12)
-      if (yoke === 'piping') panel(zip, [[-.06, .072, .046, -.061], [-.052, .078, .051, -.061]], PI, 2.5)
+    if (part === 'sleeve') rings.splice(4, 1, [-.29, .053], [-.268, .055])
+    if (part === 'arm') rings.splice(5, 0, [pro ? -.11 : -.18, .073, .073, 0, -.04])
+    const angles = [0, .42, .84, 1.26, 1.34, 1.8, 1.88, 2.3, 2.72, PI, 3.59, 4.04, 4.49, 4.94, 5.39, 5.84]
+    grid(rings.length, angles.length, (i, j) => {
+      const [y, r, , , rise = 0] = rings[i]!, a = angles[j]!
+      return [r * sin(a), y + rise * abs(sin(a)), r * cos(a)]
+    }, (i, j) => {
+      if (part === 'sleeve' && i === 4 && (elite || yoke === 'white')) return elite ? zip : navy
+      if (stripe && (leg || elite) && j === 4) return stripe
+      if (elite && (j === 3 || j === 5)) return zip
+      if (part === 'arm' && i >= 5 && (pro || yoke === 'white')) return snow
+      return leg ? trousers : part === 'sleeve' && pro ? navy : jacket
+    }, true)
+    if (boots) {
+      cuff(tools, boots)
+      if (pads) lathe(i => elite && i === 1 ? zip : navy,
+        [[-.117, 0, 0, -.061], [-.061, .071, .046, -.061], [-.054, .076, .049, -.061],
+          [.005, .083, .053, -.061], [.069, .061, .036, -.061], [.089, 0, 0, -.061]], 12, true)
     }
-  })
-}
-
-function helmet({ rear, rim, vents, ridge, shell: front }: GearLook['helmet']) {
-  return shape(({ lathe, ball, surface, panel }) => {
-    ball(0xe99b71, 0, .085, -.058, .087, .093, .082, 14)
-    const cap: Ring[] = [[.025, 0], [.049, .072, .079, .041], [.07, .105, .115, .026],
-      [.12, .119, .136, .009], [.151, .119, .136], [.177, .112, .13], [.2, .099, .116],
-      [.22, .078, .095], [.236, .048, .06], [.244, 0]]
-    lathe(shell, cap, 28)
-    if (rear !== front) panel(rear, cap.slice(2, 8), 0, 3.35)
-    for (const side of [-1, 1]) {
-      ball(navy, side * .096, .078, .006, .025, .062, .056)
-      if (vents === 3 && !ridge) panel(navy, cap.slice(2, 5), side * 1.27, 1.35)
-      for (let i = 0; i < vents; i++) {
-        const a = side * (vents === 2 ? 1.05 : 1.52)
-        const [y, r, d] = cap[4 + i]!
-        const [h, w, depth] = cap[5 + i]!
-        const slit: Ring[] = [[y, r, d], [(y + h) / 2, (r + w) / 2, (d! + depth!) / 2]]
-        panel(ridge ? 0x87deff : 0x070e22, slit, a, vents === 2 ? .54 : .89, .005)
-        if (ridge) {
-          const lip: Ring = [h - .004, w + .009, depth! + .01]
-          panel(rim, [slit[1]!, lip], a, 1.07, .005)
-          panel(shell, [lip, [h + .005, w, depth]], a, 1.07, .005)
-        }
-      }
-    }
-    lathe(strap, [[.092, .111, .128, .017], [.097, .122, .141, .017],
-      [.13, .124, .142, .01], [.136, .116, .132, .01]], 24, .009)
-    if (vents === 2 || ridge) for (const y of [.096, .128])
-      lathe(rim, [[y, .125, .151], [y + .008, .125, .151]], 24, .009)
-    const visor = [rim, 0x0474aa, 0x20cbff, 0xa0f9ff, rim]
-    surface(visor.length, 24, (i, angle) => {
-      const front = Math.max(0, -cos(angle))
-      const r = sin(i * PI / 4)
-      return [(.114 + .014 * r) * sin(angle), .075 + i * .019 + .018 * front ** 12,
-        cos(angle) * (.13 + r * .024) - .08 * Math.max(0, cos(angle)), visor[i]!]
-    })
-  })
-}
-
-function ski({ shape: tip, edge, band, binding }: GearLook['skis'], boots: GearLook['boots']) {
-  return shape(({ surface, lathe, panel }) => {
-    const plain = tip === 'round'
-    const width = tip === 'wide' ? .081 : tip === 'race' ? .063 : .072
-    const tail = tip === 'taper' ? .052 : .064
-    const sections = [
-      [-1.04, 0, .148], [-1.032, width * .5, .115], [-1.01, width * .8, .079], [-.97, width, .043],
-      [-.92, width, .018], [-.85, width, .004], [-.76, width * .96, 0], [-.5, .058, 0],
-      [-.2, .05, 0], [.08, .046, 0], [.38, .05, 0], [.67, tail, 0],
-      [.75, tail, 0], [.81, tail, .004], [.84, plain ? .05 : tail, .014], [.85, plain ? 0 : tail * .95, .021],
-    ] as const
-    surface(sections.length, 12, (i, a) => {
-      const [z, w, y] = sections[i]!
-      const color = cos(a) > -.4 ? edge : plain && (i === 3 || i === 12) ? snow : deck
-      return [w * sin(a), y + .012 * (1 - Math.tanh(4 * cos(a))), z, color]
-    })
-    if (!plain) {
-      for (const z of [-.62, .49]) {
-        const slant = tip === 'wide' ? .046 : .091
-        const radius = z < 0 ? .05 : .045
-        for (const [offset, color] of [[0, band], [.08, snow]] as const) {
-          surface(2, 1, (i, x) => [x * radius, .0245,
-            z + offset - x * slant + i * (color === snow && tip === 'race' ? .026 : .08), color], 1, -2)
-        }
-      }
-      surface(2, 1, (i, x) => [x * tail * .95, .021 + i * .024, .85, edge], -1, 2)
-    }
-    lathe(navy, [[.024, .063, .233, -.036], [.046, .066, .232, -.036], [.048, 0]], 16)
-    for (const z of [-.226, .15]) lathe(binding, [[.04, .056, .044, z], [.076, .053, .042, z],
-      [.094, .043, .033, z], [.096, 0, 0, z]], 12)
-
-    // The toe, instep and leaning cuff follow a single continuous profile.
-    const { height, cuff, buckles, metal, strap } = boots
-    const foot: Ring[] = [[.054, .075, .188, -.04], [.09, .077, .188, -.04],
-      [.115, .076, .178, -.046], [.134, .074, .149, -.033], [.156, .072, .112, -.014],
-      [.18, .074, .093, -.012], [.195, .077, .095, -.016]]
-    const upper: Ring[] = [foot[6]!, [height - .016, .088, .103, -.048],
-      [height, .086, .099, -.052], [height, .066, .074, -.052]]
-    lathe(navy, [[.042, .073, .189, -.04], [.065, .079, .19, -.04], [.069, .076, .187, -.04]])
-    lathe(boot, foot)
-    lathe(cuff === snow ? boot : cuff, upper)
-    if (boots.trim) for (const side of [-1, 1])
-      panel(boots.trim, foot.slice(1, 3), side * 1.13, 1.46)
-    function buckle(rings: Ring[]) {
-      panel(strap, rings, PI, 4.75, .004)
-      panel(metal, rings, PI, .91, .008)
-      panel(navy, rings, PI, .28, .01)
-    }
-    buckle(foot.slice(2, 4))
-    if (buckles === 3) buckle(foot.slice(4, 6))
-    const t = .029 / (height - .211)
-    buckle([[height - .045, .088 - .011 * t, .103 - .008 * t, -.048 + .032 * t], upper[1]!])
   })
 }
 
 function glove({ shaft, grip, band, pattern, flare }: GearLook['poles']) {
-  return shape(({ lathe, ball, surface }) => {
-    const base = -f.pole
-    const split = pattern === 'split'
-    lathe(steel, [[base, 0], [base + .085, .009]], 8)
-    lathe(split ? navy : shaft, [[base + .065, .009], [-.65, .011]], 10)
-    lathe(shaft, [[-.65, .011], [-.09, .014]], 10)
-    if (pattern !== 'plain') for (const y of split ? [-.68] : [-.93, -.32])
-      lathe(band, [[y, .014], [y + .064, .014]], 10)
-    lathe(basket, [[base + .066, .009], [base + .07, .051], [base + .082, .052], [base + .099, .012]], 20)
-    lathe(grip, [[-.143, .014], [-.118, flare], [-.087, .025], [.084, .026], [.106, flare], [.118, 0]], 12)
-    ball(navy, 0, 0, .014, .061, .078, .065, 12)
+  return shape(({ lathe, ball, grid }) => {
+    const base = -f.pole, split = pattern === 'split', elite = pattern === 'inlay'
+    lathe(i => i === 0 ? elite ? grip : steel : i === 2 ? navy : basket,
+      [[base, 0], [base + .072, .014], [base + .076, .055], [base + .09, .055],
+        [base + .103, .035], [base + .108, .015]], 8)
+    const heights = [base + .108, -.97, -.91, -.69, -.64, -.34, -.28, -.15]
+    grid(heights.length, 8, (i, _, a) => [.015 * sin(a),
+      heights[i]! + (split && (i === 3 || i === 4) ? .028 * sin(a) : 0), .015 * cos(a)],
+    (i, j) => split ? i < 3 ? navy : i === 3 ? snow : shaft :
+      pattern !== 'plain' && (i === 1 || i === 5) ? elite ? grip : band :
+        elite && (j === 0 || j === 4) ? band : shaft)
+    lathe(i => elite && (i === 2 || i === 3) ? shaft : split && i === 0 ? steel : grip,
+      [[-.15, .015], [-.138, flare], [-.116, flare], [-.09, .026], [.081, .029],
+        [.1, .04], [.119, .034], [.126, 0]], 8)
+    ball(navy, 0, 0, .014, .061, .078, .065, 10)
     ball(steel, -.046, .023, -.019, .029, .043, .031, 8)
-    surface(13, 6, (i, angle) => {
-      const a = i * PI / 6, r = .078 + .008 * cos(angle)
-      return [.008 * sin(angle), r * sin(a), .045 + r * cos(a), navy]
-    })
+    grid(11, 5, (i, _, a) => {
+      const t = 2 * PI * i / 10, r = .065 + .009 * cos(a)
+      return [-.012 * sin(a), .018 + r * cos(t) - .041 * sin(t), .068 + r * sin(t)]
+    }, navy)
   })
 }
 
@@ -255,7 +138,7 @@ export function disposeOnce(resource: T.BufferGeometry | T.Material) {
 }
 
 const shared = new Map<string, T.BufferGeometry>()
-export function geometry({ suit, helmet: cap, skis, boots, poles }: GearLook, cache = shared) {
+export function geometry({ suit, helmet: cap, skis, boots, poles }: GearLook, cache = shared, face: Look = DEFAULT_LOOK, bare = false) {
   function get(key: string, create: () => T.BufferGeometry) {
     let part = cache.get(key)
     if (!part) {
@@ -270,11 +153,12 @@ export function geometry({ suit, helmet: cap, skis, boots, poles }: GearLook, ca
     // Equal depth and height let the jacket pivot over the trousers in a tuck.
     pelvis: get('pelvis', () => shape(({ ball }) => ball(trousers, 0, 0, 0, .18, .156, .156, 20))),
     torso: get(suit.id, () => torso(suit)),
-    helmet: get(cap.id, () => helmet(cap)),
+    head: get([bare, ...LOOK_PARTS.map(k => face[k])].join('/'), () => head(face, bare)),
+    helmet: bare ? undefined : get(cap.id, () => helmet(cap)),
     ski: get(skis.id + boots.id, () => ski(skis, boots)),
     glove: get(poles.id, () => glove(poles)),
     thigh: get('thigh' + suit.id, () => limb(suit, 'thigh', .099, .087)),
-    shin: get('shin' + suit.id, () => limb(suit, 'shin', .089, .071)),
+    shin: get('shin' + suit.id + boots.id, () => limb(suit, 'shin', .089, .071, boots)),
     arm: get('arm' + suit.id, () => limb(suit, 'arm', .078, .061)),
     sleeve: get('sleeve' + suit.id, () => limb(suit, 'sleeve', .064, .046)),
     shadow: get('shadow', () => new T.CircleGeometry(1, 48)),

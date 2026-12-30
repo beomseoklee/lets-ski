@@ -1,4 +1,5 @@
-import { MAX_NAME_LENGTH, MAX_SKIERS, getLevel, type Result, type Skier } from '../skier'
+import { lookEditor } from './look-editor'
+import { MAX_NAME_LENGTH, newSkier, MAX_SKIERS, getLevel, type Result, type Skier } from '../skier'
 import type { SkierStore } from './context'
 import { artImage, button, el, formatMoney } from './dom'
 import { exportSkiers, renderTransfer } from './transfer'
@@ -85,23 +86,29 @@ export function renderSelect(store: SkierStore, play: (id: string) => void,
           confirmation(key, 'Delete', `Delete ${skier.name}? This cannot be undone.`,
             () => finish(store.delete(skier.id)))))
     } else {
-      const error = el('div', { class: 'error', attrs: { id: key + '-error', role: 'alert' } })
-      const input = el('input', { attrs: { id: key, maxlength: String(MAX_NAME_LENGTH),
-        'aria-describedby': error.id, autocomplete: 'off', placeholder: 'Up to 20 characters' } })
-      const create = el('button', { class: 'btn btn-primary', text: 'Create',
-        attrs: { type: 'submit', 'data-focus-key': 'create-' + key } })
-      const form = el('form', {}, el('label', { text: 'Skier name', attrs: { for: key } }), input, error, create)
-      form.onsubmit = event => {
-        event.preventDefault()
-        const result = store.create(input.value)
-        if (result.ok) play(result.skier.id)
-        else {
-          error.textContent = result.message
-          input.setAttribute('aria-invalid', String(result.code === 'invalid-name'))
-          input.focus()
+      const open = action('new-' + key, 'New skier', () => {
+        const slots = [...section.childNodes]
+        const cancel = () => {
+          section.replaceChildren(...slots)
+          open.focus()
         }
-      }
-      card.append(form)
+        const error = el('div', { class: 'error', attrs: { id: key + '-error', role: 'alert' } })
+        const input = el('input', { attrs: { id: key, maxlength: String(MAX_NAME_LENGTH),
+          'aria-describedby': error.id, autocomplete: 'off', placeholder: 'Up to 20 characters' } })
+        const form = lookEditor({ store, skier: newSkier('', 'New skier', 0) }, 'Create', look => {
+          const result = store.create(input.value, look)
+          if (result.ok) play(result.skier.id)
+          else {
+            error.textContent = result.message
+            input.setAttribute('aria-invalid', String(result.code === 'invalid-name'))
+            input.focus()
+          }
+        }, cancel)
+        form.prepend(el('div', { class: 'look-name' }, el('label', { text: 'Skier name', attrs: { for: key } }), input, error))
+        section.replaceChildren(el('h2', { text: 'New skier' }), form)
+        input.focus()
+      }, 'btn-primary')
+      card.append(open)
     }
   }
   section.append(renderTransfer(store, list.skiers.length > 0, message => {

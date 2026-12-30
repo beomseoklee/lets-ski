@@ -79,10 +79,6 @@ nav .btn { flex: 1 0 auto }
 }
 .slots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)) }
 .slot small { display: block; font-weight: 750; letter-spacing: .1em; margin-bottom: 1rem }
-.slot form { display: grid; gap: .65rem }
-.slot label { font-weight: 700 }
-.slot input { width: 100%; min-width: 0 }
-.slot .error:empty { display: none }
 .actions > * { flex: 1 1 auto }
 .actions .btn { width: 100% }
 .actions > .btn { width: auto }

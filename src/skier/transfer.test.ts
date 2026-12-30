@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { skierChecksum } from './checksum'
-import { buyEquipment, createSkierStore, equip, MAX_IMPORT_BYTES, LEGACY_KEY, STORAGE_KEY, train, type ImportPlan, type Result, type Skier } from './index'
+import { V4_KEY, DEFAULT_LOOK, changeLook, buyEquipment, createSkierStore, equip, MAX_IMPORT_BYTES, LEGACY_KEY, STORAGE_KEY, train, type ImportPlan, type Result, type Skier } from './index'
 
 const store = createSkierStore(localStorage)
 const raw = () => localStorage.getItem(STORAGE_KEY)!
@@ -17,6 +17,7 @@ afterEach(() => { vi.restoreAllMocks() })
 
 type Row = { skier: Skier, checksum?: string }
 const edits: [string, (row: Row) => void][] = [
+  ['look', row => { row.skier.look.hair = 'hair-curly' }],
   ['money', row => { row.skier.money = 999999 }],
   ['an ability', row => { row.skier.baseAbilities.speed = 99 }],
   ['owned gear', row => { row.skier.ownedEquipment.push('skis-4') }],
@@ -29,7 +30,7 @@ const edits: [string, (row: Row) => void][] = [
   ['a wrong checksum', row => { row.checksum = '0'.repeat(64) }],
   ['a field out of range with a valid checksum', row => {
     row.skier.baseAbilities.speed = 101
-    row.checksum = skierChecksum(row.skier, 4)
+    row.checksum = skierChecksum(row.skier, 5)
   }],
 ]
 it.each(edits)('blocks only the edited skier in a save and the whole file: %s', (_, edit) => {
@@ -87,7 +88,7 @@ it('survives absurdly nested extra data without losing other skiers', () => {
 it('refuses a relabeled save under the new key', () => {
   const a = make('A')
   const save = JSON.parse(raw())
-  for (const version of [1, 2, 3]) {
+  for (const version of [1, 2, 3, 4]) {
     put({ version, skiers: [{ ...a, money: 999999 }] })
     expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0, id: a.id, reason: expect.stringContaining('changed') }] })
     expect(store.upgrade()).toEqual({ ok: true, upgraded: false })
@@ -104,8 +105,9 @@ function old(version: number, patch: Partial<Skier> = {}) {
     ownedEquipment: ['skis-1', 'boots-1', 'poles-1', 'suit-1', 'helmet-1', 'poles-3'], ...patch })
   localStorage.clear()
   const { strength, ...four } = skier.baseAbilities
-  const { freeSessionsUsed, ...rest } = skier
-  const row = version === 3 ? skier
+  const { look, ...prior } = skier
+  const { freeSessionsUsed, ...rest } = prior
+  const row = version === 3 ? prior
     : { ...rest, baseAbilities: four, ...(version === 2 ? { freeSessionsUsed } : {}) }
   return { skier: version === 1 ? { ...skier, freeSessionsUsed: 0 } : skier,
     text: `{ "version": ${version}, "skiers": [${JSON.stringify(row)}] } ` }
@@ -118,7 +120,7 @@ it.each([1, 2, 3])('upgrades version %i with nothing lost and leaves the old sav
   expect(store.list()).toEqual({ ok: true, skiers: [skier], damaged: [] })
   expect(Object.keys(localStorage)).toEqual([LEGACY_KEY])
   expect(store.upgrade()).toEqual({ ok: true, upgraded: true })
-  expect(JSON.parse(raw())).toEqual({ version: 4, skiers: [{ skier, checksum: skierChecksum(skier, 4) }] })
+  expect(JSON.parse(raw())).toEqual({ version: 5, skiers: [{ skier, checksum: skierChecksum(skier, 5) }] })
   expect(legacy()).toBe(text)
   expect(store.upgrade()).toEqual({ ok: true, upgraded: false })
   expect(ok(store.get(skier.id)).skier).toEqual(skier)
@@ -134,6 +136,7 @@ it('never writes the old save, whatever happens in the new one', () => {
   for (const step of [
     () => store.update(skier.id, s => train(s, 'speed-2')), () => store.update(skier.id, s => buyEquipment(s, 'skis-2')),
     () => store.recordRaceResult(skier.id, { raceId: 'new', prizeMoney: 10, xp: 1 }),
+    () => store.update(skier.id, s => changeLook(s, { ...s.look, hair: 'hair-long' })),
     () => store.importSkiers(plan(file), true), () => store.delete(skier.id),
   ]) {
     ok(step() as Result<object>)
@@ -168,7 +171,7 @@ it('does not bring old skiers back after every skier is deleted', () => {
   const { skier, text } = old(3)
   putOld(text)
   ok(store.delete(skier.id))
-  expect(JSON.parse(raw())).toEqual({ version: 4, skiers: [] })
+  expect(JSON.parse(raw())).toEqual({ version: 5, skiers: [] })
   ok(store.upgrade())
   expect(store.list()).toEqual({ ok: true, skiers: [], damaged: [] })
   expect(legacy()).toBe(text)
@@ -212,6 +215,7 @@ it('saves training, buying, switching gear and races with a checksum that surviv
   const race = { raceId: 'run', prizeMoney: 300, xp: 50 }
   const steps = [
     () => store.update(id, s => train(s, 'speed-2')), () => store.update(id, s => buyEquipment(s, 'skis-2')),
+    () => store.update(id, s => changeLook(s, { ...s.look, hair: 'hair-bob' })),
     () => store.update(id, s => equip(s, 'skis-1')), () => store.recordRaceResult(id, race),
   ]
   for (const step of steps) {
@@ -234,8 +238,8 @@ it('writes a readable, clearly named file without other browser data', () => {
     make('..')
     const one = ok(store.exportSkier(kim.id))
     expect(one).toMatchObject({ filename: 'lets-ski-김-민지-b-2026-01-05.json', count: 1, skipped: 0 })
-    expect(JSON.parse(one.text)).toEqual({ format: 'lets-ski-skiers', version: 4, skiers: [{ skier: kim, checksum: skierChecksum(kim, 4) }] })
-    expect(one.text).toContain('\n  "version": 4')
+    expect(JSON.parse(one.text)).toEqual({ format: 'lets-ski-skiers', version: 5, skiers: [{ skier: kim, checksum: skierChecksum(kim, 5) }] })
+    expect(one.text).toContain('\n  "version": 5')
     expect(one.text).not.toContain('muted')
     expect(ok(store.exportAll())).toMatchObject({ filename: 'lets-ski-all-skiers-2026-01-05.json', count: 2 })
     const list = ok(store.list())
@@ -249,7 +253,7 @@ it('refuses wrong, older, newer, oversized and malformed files without changing 
   const before = JSON.stringify(localStorage)
   for (const [value, code] of [
     ['', 'not-skier-file'], ['{', 'not-skier-file'], ['[]', 'not-skier-file'], ['{"version":4,"skiers":[]}', 'not-skier-file'],
-    [raw(), 'not-skier-file'], [{ ...file, version: 5 }, 'newer-file'], [{ ...file, version: 3 }, 'damaged-file'],
+    [raw(), 'not-skier-file'], [{ ...file, version: 6 }, 'newer-file'], [{ ...file, version: 3 }, 'damaged-file'],
     [{ ...file, version: '4' }, 'damaged-file'], [{ ...file, extra: 1 }, 'damaged-file'], [{ ...file, skiers: [] }, 'damaged-file'],
     [{ ...file, skiers: Array(6).fill(file.skiers[0]) }, 'damaged-file'], [{ ...file, skiers: [file.skiers[0], file.skiers[0]] }, 'damaged-file'],
     [{ ...file, skiers: [null] }, 'damaged-file'], [' '.repeat(MAX_IMPORT_BYTES + 1), 'file-too-large'],
@@ -321,4 +325,118 @@ it('imports beside a damaged entry with the same id, and into a save that is not
   ok(store.importSkiers(plan(text), false))
   expect(ok(store.list()).skiers.map(skier => skier.id)).toEqual(['legacy', a.id])
   expect(legacy()).toBe(text3)
+})
+
+const v4Row = (skier: Skier) => {
+  const { look, ...prior } = skier
+  return { skier: prior, checksum: skierChecksum(prior, 4) }
+}
+
+it('upgrades only intact v4 rows, keeping both older keys and damaged text through later writes', () => {
+  const { skier, text } = old(3, { money: 5000 })
+  putOld(text)
+  const edited = v4Row({ ...skier, id: 'edited' })
+  edited.skier.money++
+  const bad = JSON.stringify(edited, null, 2)
+  const original = `{"version":4,"skiers":[${bad},${JSON.stringify(v4Row(skier))}]} `
+  localStorage.setItem(V4_KEY, original)
+  const unchanged = () => {
+    expect(localStorage.getItem(V4_KEY)).toBe(original)
+    expect(legacy()).toBe(text)
+  }
+  expect(ok(store.upgrade()).upgraded).toBe(true)
+  unchanged()
+  expect(ok(store.get(skier.id)).skier).toEqual({ ...skier, look: DEFAULT_LOOK })
+  expect(JSON.parse(raw()).skiers[1]).toEqual({ skier, checksum: skierChecksum(skier, 5) })
+  const file = ok(store.exportAll()).text
+  for (const step of [
+    () => store.update(skier.id, s => train(s, 'strength-2')),
+    () => store.update(skier.id, s => buyEquipment(s, 'skis-2')),
+    () => store.recordRaceResult(skier.id, { raceId: 'new', xp: 10, prizeMoney: 5 }),
+    () => store.update(skier.id, s => changeLook(s, { ...s.look, eyes: 'eyes-wide' })),
+    () => store.importSkiers(plan(file), true),
+  ]) {
+    expect(raw()).toContain(bad)
+    expect(store.get('edited')).toMatchObject({ code: 'damaged' })
+    ok(step() as Result<object>)
+    unchanged()
+  }
+  expect(raw()).toContain(bad)
+  expect(store.get('edited')).toMatchObject({ code: 'damaged' })
+  const before = raw()
+  localStorage.setItem(V4_KEY, JSON.stringify({ version: 4, skiers: [v4Row({ ...skier, money: 30 })] }))
+  putOld(JSON.stringify({ version: 3, skiers: [] }))
+  expect(ok(store.upgrade()).upgraded).toBe(false)
+  expect(raw()).toBe(before)
+  expect(ok(store.get(skier.id)).skier.appliedRaceIds).toContain('new')
+  for (const key of [V4_KEY, LEGACY_KEY]) localStorage.setItem(key, 'broken')
+  expect(ok(store.upgrade()).upgraded).toBe(false)
+  expect(raw()).toBe(before)
+  ok(store.update(skier.id, s => train(s, 'speed-1')))
+  putOld(text)
+  localStorage.setItem(V4_KEY, original)
+  localStorage.removeItem(STORAGE_KEY)
+  expect(ok(store.upgrade()).upgraded).toBe(true)
+  expect(ok(store.get(skier.id)).skier).toEqual(skier)
+  put('broken')
+  ok(store.resetCorruptSave())
+  unchanged()
+})
+
+it('takes the first existing key even when empty, unreadable or under the wrong version', () => {
+  const { skier, text } = old(3)
+  putOld(text)
+  for (const version of [1, 2, 3]) {
+    localStorage.setItem(V4_KEY, JSON.stringify({ version, skiers: [v4Row(skier)] }))
+    expect(store.get(skier.id)).toMatchObject({ code: 'damaged' })
+  }
+  localStorage.setItem(V4_KEY, '{"version":5,"skiers":[]}')
+  expect(store.list()).toMatchObject({ code: 'newer-version' })
+  localStorage.setItem(V4_KEY, '')
+  expect(store.list()).toMatchObject({ code: 'corrupt-save' })
+  expect(ok(store.resetCorruptSave()).backupKey).toBe(V4_KEY)
+  expect(localStorage.getItem(V4_KEY)).toBe('')
+  expect(JSON.parse(raw())).toEqual({ version: 5, skiers: [] })
+  expect(legacy()).toBe(text)
+  put('')
+  expect(store.list()).toMatchObject({ code: 'corrupt-save' })
+})
+
+it('checks the file version before adding a default look to a v4 skier', () => {
+  const skier = make('Ada', { appliedRaceIds: ['race'] })
+  const current = JSON.parse(ok(store.exportAll()).text)
+  const row = v4Row(skier)
+  const prior = { ...current, version: 4, skiers: [row] }
+  localStorage.clear()
+  for (const file of [{ ...current, version: 4 }, { ...prior, version: 5 }])
+    expect(store.previewImport(JSON.stringify(file))).toMatchObject({ code: 'damaged-file' })
+  expect(ok(store.importSkiers(plan(JSON.stringify(prior)), false)).skiers).toEqual([skier])
+  row.skier.money++
+  expect(store.previewImport(JSON.stringify(prior))).toMatchObject({ code: 'damaged-file' })
+})
+
+it('refuses malformed looks even when checksums match', () => {
+  const skier = make('Ada')
+  const { skin, ...missing } = DEFAULT_LOOK
+  for (const look of [undefined, null, missing, { ...DEFAULT_LOOK, nose: skin }, { ...DEFAULT_LOOK, hat: skin }]) {
+    const data = JSON.parse(JSON.stringify({ ...skier, look }))
+    const save = { version: 5, skiers: [{ skier: data, checksum: skierChecksum(data, 5) }] }
+    put(save)
+    expect(store.get(skier.id)).toMatchObject({ code: 'damaged' })
+    expect(store.previewImport(JSON.stringify({ format: 'lets-ski-skiers', ...save }))).toMatchObject({ code: 'damaged-file' })
+  }
+})
+
+it('keeps a misplaced v5 row flagged even after copying it verbatim from the v4 key', () => {
+  const skier = make('Ada')
+  const row = JSON.stringify(JSON.parse(raw()).skiers[0], null, 2)
+  localStorage.clear()
+  localStorage.setItem(V4_KEY, `{"version":4,"skiers":[null,${row}]}`)
+  expect(store.get(skier.id)).toMatchObject({ code: 'damaged' })
+  ok(store.upgrade())
+  expect(store.get(skier.id)).toMatchObject({ code: 'damaged' })
+  ok(store.removeDamaged(0))
+  ok(store.create('Bea'))
+  expect(raw()).toContain(row)
+  expect(store.get(skier.id)).toMatchObject({ code: 'damaged' })
 })

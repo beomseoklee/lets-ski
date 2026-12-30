@@ -11,12 +11,6 @@ it.each(EQUIPMENT_SLOTS)('covers every %s with a distinct palette and falls back
   })
   for (const [i, look] of looks.entries()) {
     for (const other of looks.slice(i + 1)) {
-      if ('yoke' in look && 'yoke' in other && look.body === other.body) {
-        expect(look.yoke).toBe('stripe')
-        expect(other.yoke).toBe('panels')
-        expect(other.pads).toBe(true)
-        continue
-      }
       const colors = Object.entries(look).filter(([, value]) => typeof value === 'number' && value > 0xff)
       const distances = colors.map(([key, color]) => {
         const b = Number(Reflect.get(other, key))
@@ -30,11 +24,11 @@ it.each(EQUIPMENT_SLOTS)('covers every %s with a distinct palette and falls back
   }
 })
 
-it('mixes the five slots independently including the original starter colours', () => {
+it('mixes the five slots independently including the shop starter colours', () => {
   const starter = gearLook()
   expect(starter).toMatchObject({
-    suit: { body: 0xf0201a, legs: 0x1f2f5e }, boots: { shell: 0xf5fcff },
-    helmet: { shell: 0x1f2f5e }, skis: { deck: 0xf0201a }, poles: { shaft: 0xa3b5ce },
+    suit: { body: 0x74767d, legs: 0x4f6f97 }, boots: { shell: 0x747780 },
+    helmet: { shell: 0x6b6d75 }, skis: { deck: 0x4674a3 }, poles: { shaft: 0x858893 },
   })
   expect(gearLook({ poles: 'poles-2', helmet: 'helmet-4', skis: 'bad' })).toEqual({
     ...starter, poles: gearLook({ poles: 'poles-2' }).poles, helmet: gearLook({ helmet: 'helmet-4' }).helmet,

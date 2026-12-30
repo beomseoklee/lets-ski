@@ -15,7 +15,7 @@ export function exportFile(skiers: Skier[], all: boolean, now = new Date()): Exp
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-')
   return {
     filename: `lets-ski-${slug}-${day}.json`,
-    text: JSON.stringify({ format: FORMAT, version: SAVE_VERSION, skiers: skiers.map(seal) }, null, 2) + '\n',
+    text: JSON.stringify({ format: FORMAT, version: SAVE_VERSION, skiers: skiers.map(skier => seal(skier, SAVE_VERSION)) }, null, 2) + '\n',
     count: skiers.length,
   }
 }
@@ -28,11 +28,11 @@ export function parseFile(text: string): Result<{ skiers: Skier[] }> {
   if (typeof data.version === 'number' && data.version > SAVE_VERSION)
     return fail('newer-file', 'This file comes from a newer version of the game. Update the game, then import it again.')
   // Exports began at version 4, so nothing older can be genuine.
-  if (data.version !== SAVE_VERSION || Object.keys(data).length !== 3
+  if ((data.version !== 4 && data.version !== SAVE_VERSION) || Object.keys(data).length !== 3
     || !Array.isArray(data.skiers) || !data.skiers.length || data.skiers.length > MAX_SKIERS) return edited()
   const skiers: Skier[] = []
   for (const row of data.skiers as unknown[]) {
-    const skier = unseal(row)
+    const skier = unseal(row, data.version)
     if (!skier) {
       const name = record(row) && record(row.skier) ? row.skier.name : undefined
       return nonblank(name) && data.skiers.length > 1

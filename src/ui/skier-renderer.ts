@@ -1,11 +1,12 @@
 import * as T from 'three'
+import type { Look } from '../skier/look'
 import type { EquipmentSlot, Skier } from '../skier'
 import { gearLook } from '../race/gear-look'
 import { skier } from '../race/skier-model'
 import { SHOWCASE } from '../race/config'
 
 /** Draws racers side by side, left to right. Racer 0 wears the player's gear. */
-export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0]) {
+export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0], faces: (Look | undefined)[] = []) {
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, .1, 12)
   const light = new T.DirectionalLight(0xfff6ea, 2.15)
@@ -25,8 +26,8 @@ export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0]) {
   const cache = new Map<string, T.BufferGeometry>()
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   let models: ReturnType<typeof skier>[] = []
-  let focus: EquipmentSlot | undefined
-  let angle = 0
+  let focus: EquipmentSlot | 'face' | undefined
+  let angle = 0, gear = ''
 
   function removeModels() {
     for (const model of models) {
@@ -39,18 +40,22 @@ export function createSkierRenderer(canvas: HTMLCanvasElement, racers = [0]) {
     }
     models = []
   }
-  function wear(ids: Skier['equipped'], slot?: EquipmentSlot) {
+  function wear(ids: Skier['equipped'], slot?: EquipmentSlot | 'face', face?: Look) {
     removeModels()
     models = racers.map((id, i) => {
-      const model = skier(id, gearLook(ids), cache)
+      const model = skier(id, gearLook(ids), cache, id ? faces[i] : face, slot === 'face')
       if (model.marker) model.marker.visible = false
       model.shadow.rotation.x = -Math.PI / 2
       model.shadow.scale.set(.46, .95, 1)
       stands[i]!.add(model.root, model.shadow)
       return model
     })
+    const next = [ids.suit, ids.helmet, ids.boots, ids.skis, ids.poles].join('/')
+    const editing = slot === 'face' && (focus === 'face' || focus === 'helmet') ||
+      slot === 'helmet' && focus === 'face'
+    if (!editing || next !== gear) angle = SHOWCASE[slot ?? 'full'].angle
+    gear = next
     focus = slot
-    angle = SHOWCASE[slot ?? 'full'].angle
   }
   /** Turns by radians. A positive turn moves the side facing the viewer to the right. */
   function draw(turn: number) {

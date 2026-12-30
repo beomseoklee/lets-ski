@@ -1,0 +1,41 @@
+.home-look, .look-name { display: grid; gap: .5rem; min-width: 0 }
+.home-look .btn { padding-inline: .25rem }
+.look-name { max-width: 24rem; margin-bottom: 1rem }
+.look-name label, .look-options legend { font-weight: 750 }
+.look-name input { min-width: 0 }
+.look-layout, .look-options { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) }
+.look-preview { position: sticky; top: 0; align-self: start; padding: .5rem; z-index: 1 }
+.look-preview label, .look-chips, .look-chips label {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+.look-preview label, .look-chips label { cursor: pointer; min-height: 44px; justify-content: center }
+.look-layout input {
+  min-height: 0; width: 1rem; height: 1rem; flex: none;
+  padding: 0; margin: 0; accent-color: var(--ink);
+}
+.look-options fieldset { min-inline-size: 0; border: 0; padding: 0; margin: 0 }
+.look-options legend { padding: 0 0 .5rem }
+.look-chips { flex-wrap: wrap }
+.look-chips label {
+  padding: .4rem .7rem;
+  border: 1px solid #7890a4;
+  border-radius: 2rem;
+  font-size: .925rem;
+}
+.look-chips label:has(:checked) {
+  background: #ffebdc;
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.look-chips label:has(:focus-visible) { outline: 3px solid #005dc2; outline-offset: 2px }
+.look-chips span { width: 1.15rem; height: 1.15rem; border-radius: 50%; border: 1px solid #102e4970 }
+.look-preview skier-view { height: min(24vh, 11rem); aspect-ratio: auto }
+:root:has(.look-editor) { scroll-padding-top: calc(min(24vh, 11rem) + 5rem) }
+@media (min-width: 48rem) {
+  .look-layout { grid-template-columns: 32% minmax(0, 1fr) }
+  .look-preview { top: 1rem }
+  .look-preview skier-view { height: auto; aspect-ratio: 1; max-height: 65vh }
+  :root:has(.look-editor) { scroll-padding-top: 6rem }
+}

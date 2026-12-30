@@ -1,3 +1,5 @@
+import type { Look } from './look'
+
 export const SKIER_CLASSES = ['beginner', 'intermediate', 'advanced', 'expert', 'master'] as const
 export type SkierClass = typeof SKIER_CLASSES[number]
 export const ABILITIES = ['speed', 'turning', 'balance', 'stamina', 'strength'] as const
@@ -22,6 +24,7 @@ export interface TrainingOption extends Offer {
   xp: number
 }
 export interface Skier {
+  look: Look
   id: string
   name: string
   xp: number
@@ -44,7 +47,7 @@ export interface Failure {
   ok: false
   code: 'unknown-item' | 'unknown-training' | 'already-owned' | 'not-owned'
     | 'insufficient-money' | 'maxed' | 'no-free-sessions' | 'invalid-result' | 'overflow'
-    | 'invalid-name' | 'slots-full' | 'not-found' | 'invalid-skier'
+    | 'invalid-look' | 'invalid-name' | 'slots-full' | 'not-found' | 'invalid-skier'
     | 'corrupt-save' | 'newer-version' | 'save-failed' | 'healthy-save' | 'damaged'
     | 'nothing-to-export' | 'file-too-large' | 'not-skier-file' | 'newer-file' | 'damaged-file'
     | 'save-changed' | 'replace-needed'

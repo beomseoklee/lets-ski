@@ -93,12 +93,12 @@ it('previews and follows saved gear in the same renderer and turns manually with
   element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
   expect(draw.mock.lastCall[0]).toBeLessThan(0)
   preview(EQUIPMENT.find(item => item.id === 'helmet-4'))
-  expect(wear).toHaveBeenLastCalledWith({ ...ctx.skier.equipped, helmet: 'helmet-4' }, 'helmet')
+  expect(wear).toHaveBeenLastCalledWith({ ...ctx.skier.equipped, helmet: 'helmet-4' }, 'helmet', ctx.skier.look)
   preview()
-  expect(wear).toHaveBeenLastCalledWith(ctx.skier.equipped, undefined)
+  expect(wear).toHaveBeenLastCalledWith(ctx.skier.equipped, undefined, ctx.skier.look)
   const save = store.update(ctx.skier.id, s => buyEquipment({ ...s, money: 400 }, 'boots-2'))
   expect(save.ok).toBe(true)
-  expect(wear).toHaveBeenLastCalledWith({ ...ctx.skier.equipped, boots: 'boots-2' }, 'boots')
+  expect(wear).toHaveBeenLastCalledWith({ ...ctx.skier.equipped, boots: 'boots-2' }, 'boots', ctx.skier.look)
   expect(element.getAttribute('aria-label')).toContain('Sport boots')
   expect(factory).toHaveBeenCalledOnce()
 })
@@ -132,10 +132,11 @@ it('defers loading off screen and stops the loop off screen or while hidden', as
 
 it('shows a lineup without spinning and hides it when 3D fails', async () => {
   const { ctx } = setup()
-  const view = skierView(ctx, undefined, [{ id: 4, name: 'Kim' }, { id: 0, name: 'Sue' }])
+  const look = { ...ctx.skier.look, hair: 'hair-long' } as const
+  const view = skierView(ctx, undefined, [{ id: 4, name: 'Kim', look }, { id: 0, name: 'Sue' }])
   document.body.replaceChildren(view.element)
   await vi.dynamicImportSettled()
-  expect(factory).toHaveBeenLastCalledWith(expect.anything(), [4, 0])
+  expect(factory).toHaveBeenLastCalledWith(expect.anything(), [4, 0], [look, undefined])
   expect(view.element.getAttribute('aria-label')).toBe('Kim, Sue')
   expect(view.element.querySelector('img')).toBeNull()
   expect(frames.size).toBe(0)
@@ -173,4 +174,20 @@ it.each(['mouse', 'touch'])('turns with the %s, holds still while dragging and r
   send('pointermove', 180)
   expect(draw).toHaveBeenCalledTimes(calls)
   expect(tick(300)).toBeGreaterThan(0)
+})
+
+it('follows saved looks and keeps a bare or helmeted draft in one renderer', async () => {
+  const { ctx, previewLook, element } = setup()
+  await vi.dynamicImportSettled()
+  const { wear, dispose } = factory.mock.results[0]!.value
+  const look = { ...ctx.skier.look, hair: 'hair-bob' } as const
+  expect(store.save({ ...ctx.skier, look }).ok).toBe(true)
+  expect(wear).toHaveBeenLastCalledWith(ctx.skier.equipped, undefined, look)
+  previewLook(look, false, 'Bob')
+  expect(wear).toHaveBeenLastCalledWith(ctx.skier.equipped, 'face', look)
+  previewLook(look, true, 'Bob with helmet')
+  expect(wear).toHaveBeenLastCalledWith(ctx.skier.equipped, 'helmet', look)
+  expect(factory).toHaveBeenCalledOnce()
+  element.remove()
+  expect(dispose).toHaveBeenCalledOnce()
 })

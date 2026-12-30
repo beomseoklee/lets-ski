@@ -1,4 +1,4 @@
-import { EQUIPMENT, EQUIPMENT_SLOTS, type EquipmentItem, type EquipmentSlot } from '../skier'
+import { EQUIPMENT, EQUIPMENT_SLOTS, LOOK_PARTS, type Look, type EquipmentItem, type EquipmentSlot } from '../skier'
 import { SHOWCASE } from '../race/config'
 import type { ScreenContext } from './context'
 import { artImage, el } from './dom'
@@ -16,15 +16,23 @@ customElements.define('skier-view', SkierView)
  * With a lineup, shows those racers side by side from the front, without spinning.
  * It hides if 3D fails, so name the racers beside it.
  */
-export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store'>, focus?: EquipmentSlot,
-  lineup?: { id: number, name: string }[]) {
+export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store'>, focus?: EquipmentSlot | 'face',
+  lineup?: { id: number, name: string, look?: Look }[]) {
   const element = new SkierView()
   element.setAttribute('role', 'img')
   if (!lineup) element.append(artImage('skiers/player.png', skier.name, 'home-player', { width: 512, height: 768 }))
+  let draft: Look | undefined
+  function previewLook(look: Look, helmet: boolean, description: string) {
+    draft = look
+    focus = helmet ? 'helmet' : 'face'
+    ids = skier.equipped
+    element.setAttribute('aria-label', description)
+    refresh?.()
+  }
   let ids = skier.equipped
   let refresh: (() => void) | undefined
 
-  function preview(item?: EquipmentItem, slot = item?.slot) {
+  function preview(item?: EquipmentItem, slot: EquipmentSlot | 'face' | undefined = item?.slot) {
     focus = slot
     ids = item ? { ...skier.equipped, [item.slot]: item.id } : skier.equipped
     const names = EQUIPMENT.filter(entry => ids[entry.slot] === entry.id).map(entry => entry.name)
@@ -37,8 +45,13 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
     const unsubscribe = store.subscribe(saved => {
       if (saved.id !== skier.id) return
       const changed = EQUIPMENT_SLOTS.find(slot => saved.equipped[slot] !== skier.equipped[slot])
+      const changedLook = LOOK_PARTS.some(part => saved.look[part] !== skier.look[part])
       skier = saved
-      if (changed) preview(undefined, changed)
+      if (changed && draft) {
+        ids = saved.equipped
+        refresh?.()
+      } else if (changed) preview(undefined, changed)
+      else if (changedLook && !draft) refresh?.()
     })
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     const canvas = el('canvas')
@@ -64,7 +77,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       try {
         renderer.draw(turn)
         element.classList.add('ready')
-        if (!lineup && !reduced?.matches && !frame) frame = requestAnimationFrame(animate)
+        if (!lineup && !draft && !reduced?.matches && !frame) frame = requestAnimationFrame(animate)
       } catch { release() }
     }
     function animate(now: number) {
@@ -75,7 +88,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
     refresh = () => {
       if (!renderer) return
       try {
-        renderer.wear(ids, focus)
+        renderer.wear(ids, focus, draft ?? skier.look)
         draw()
       } catch { release() }
     }
@@ -90,7 +103,7 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       loading = true
       import('./skier-renderer').then(({ createSkierRenderer }) => {
         if (signal.aborted || !element.isConnected) return
-        renderer = createSkierRenderer(canvas, lineup?.map(racer => racer.id))
+        renderer = createSkierRenderer(canvas, lineup?.map(racer => racer.id), lineup?.map(racer => racer.look))
         element.append(canvas)
         element.tabIndex = 0
         element.title = 'Drag or use the left and right arrow keys to turn'
@@ -135,5 +148,5 @@ export function skierView({ skier, store }: Pick<ScreenContext, 'skier' | 'store
       release()
     }
   }
-  return { element, preview }
+  return { element, preview, previewLook }
 }

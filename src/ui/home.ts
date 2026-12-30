@@ -62,9 +62,11 @@ export function renderHome(ctx: ScreenContext): HTMLElement {
     const item = EQUIPMENT.find(entry => entry.id === skier.equipped[slot])!
     worn.append(el('li', {}, artImage('equipment/' + item.id + '.png', slot, 'gear-art', { width: 512, height: 512 }), item.name))
   }
+  const edit = button('Edit look', () => go('look'))
+  edit.dataset.focusKey = 'edit-look'
   return el('section', {}, el('h2', { text: 'Home', attrs: { tabindex: '-1' } }),
     starting ? el('p', { text: hint }) : '', actions,
     el('div', { class: 'profile' },
-      skierView(ctx).element, progress),
+      el('div', { class: 'home-look' }, skierView(ctx).element, edit), progress),
     el('div', { class: 'grid' }, abilities, el('div', { class: 'panel' }, el('h3', { text: 'Worn gear' }), worn)))
 }

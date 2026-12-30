@@ -4,6 +4,7 @@ import { createBlur } from './blur'
 import { OPPONENTS, START_SPACING, VIEW as v } from './config'
 import { createEffects } from './effects'
 import { landscape } from './models'
+import type { Look } from '../skier/look'
 import type { GearLook } from './gear-look'
 import { skier } from './skier-model'
 import type { Race } from './types'
@@ -15,7 +16,7 @@ export interface RaceScene {
   dispose(): void
 }
 
-export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures, look?: GearLook): RaceScene {
+export function createScene(host: HTMLElement, race: Race, textures?: RaceTextures, look?: GearLook, faces: Look[] = []): RaceScene {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(undefined, 1, .1, v.far)
@@ -46,7 +47,7 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
     camera.rotation.order = 'YXZ'
     let boost = 0
     const models = race.racers.map(({ id }) => {
-      const model = skier(id, look)
+      const model = skier(id, look, undefined, faces[id])
       model.shadow.name = 'shadow-' + id
       model.root.name = 'skier-' + id
       scene.add(model.root, model.shadow)

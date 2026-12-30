@@ -157,7 +157,7 @@ it('upgrades an older save at startup and tells a player whose skier was edited'
   localStorage.clear()
   localStorage.setItem(LEGACY_KEY, JSON.stringify({ version: 3, skiers: [skier] }))
   open()
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).version).toBe(4)
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).version).toBe(5)
   expect(control('play-' + skier.id)).not.toBeNull()
   localStorage.setItem(STORAGE_KEY, localStorage.getItem(STORAGE_KEY)!.replace('500', '99999'))
   history.replaceState(null, '', '/#/home/' + skier.id)

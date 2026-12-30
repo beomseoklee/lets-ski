@@ -1,6 +1,6 @@
 import { skierChecksum } from './checksum'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSkierStore, getFreeSessionsLeft, LEGACY_KEY, STORAGE_KEY, train, type SkierResult } from './index'
+import { DEFAULT_LOOK, V4_KEY, createSkierStore, getFreeSessionsLeft, LEGACY_KEY, STORAGE_KEY, train, type SkierResult } from './index'
 
 const store = createSkierStore(localStorage)
 const raw = () => localStorage.getItem(STORAGE_KEY)
@@ -68,18 +68,18 @@ it('rejects invalid skier fields and detects duplicate IDs', () => {
   ]) expect(store.save({ ...a, ...patch } as typeof a).ok).toBe(false)
   expect(raw()).toBe(saved)
   const [row] = JSON.parse(saved!).skiers
-  put(JSON.stringify({ version: 4, skiers: [row, row] }))
+  put(JSON.stringify({ version: 5, skiers: [row, row] }))
   const reason = 'Duplicate skier ID.'
   expect(store.list()).toMatchObject({ skiers: [], damaged: [{ index: 0, reason }, { index: 1, reason }] })
   expect(store.removeDamaged(1).ok).toBe(true)
   expect(unwrap(store.get(a.id))).toEqual(a)
 })
 
-it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":5,"skiers":[]}',
-  '{"version":1,"skiers":[1,2,3,4,5,6]}'].flatMap(value => [[value, STORAGE_KEY], [value, LEGACY_KEY]] as const),
+it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":6,"skiers":[]}',
+  '{"version":1,"skiers":[1,2,3,4,5,6]}'].flatMap(value => [[value, STORAGE_KEY], [value, V4_KEY], [value, LEGACY_KEY]] as const),
 )('protects %s in %s until explicit backup and reset', (value, key) => {
   localStorage.setItem(key, value)
-  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":5') ? 'newer-version' : 'corrupt-save' })
+  expect(store.list()).toMatchObject({ ok: false, code: value.includes('"version":6') ? 'newer-version' : 'corrupt-save' })
   expect(store.create('A').ok).toBe(false)
   expect(store.delete('A').ok).toBe(false)
   expect(Object.entries(localStorage)).toEqual([[key, value]])
@@ -88,7 +88,7 @@ it.each(['bad', '{}', '{"version":1,"skiers":{}}', '{"version":5,"skiers":[]}',
   expect(localStorage.getItem(reset.backupKey)).toBe(value)
   expect(store.list()).toEqual({ ok: true, skiers: [], damaged: [] })
   expect(store.resetCorruptSave().ok).toBe(false)
-  if (key === LEGACY_KEY) expect(old()).toBe(value)
+  if (key !== STORAGE_KEY) expect(reset.backupKey).toBe(key)
 })
 
 it('preserves exact damaged entries, counts them and backs up before removal', () => {
@@ -171,7 +171,7 @@ it.each([v1, v2])('upgrades both skiers once, preserving damaged text (fixture %
   const writes = vi.spyOn(Storage.prototype, 'setItem')
   const rows = JSON.parse(original).skiers
   const expected = [rows[0], rows[2]].map(row => ({
-    ...row, freeSessionsUsed: row.freeSessionsUsed ?? 0, baseAbilities: { ...row.baseAbilities, strength: 10 },
+    ...row, look: DEFAULT_LOOK, freeSessionsUsed: row.freeSessionsUsed ?? 0, baseAbilities: { ...row.baseAbilities, strength: 10 },
   }))
   const bad = original.slice(original.indexOf('{ ', 1), original.indexOf(',\n  {"id":"b"'))
   expect(store.list()).toMatchObject({ skiers: expected, damaged: [{ index: 1, name: 'Lost' }] })
@@ -182,8 +182,8 @@ it.each([v1, v2])('upgrades both skiers once, preserving damaged text (fixture %
   expect(writes.mock.calls).toEqual([[STORAGE_KEY, raw()]])
   expect(old()).toBe(original)
   const saved = JSON.parse(raw()!)
-  expect(saved.version).toBe(4)
-  const sealed = (skier: unknown) => ({ skier, checksum: skierChecksum(skier, 4) })
+  expect(saved.version).toBe(5)
+  const sealed = (skier: unknown) => ({ skier, checksum: skierChecksum(skier, 5) })
   expect(saved.skiers).toEqual([sealed(expected[0]), rows[1], sealed(expected[1]), sealed(added)])
   expect(raw()).toContain(bad)
   expect(store.delete('a').ok).toBe(true)

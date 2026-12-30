@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { expect, it, vi } from 'vitest'
 import { CONTACT, FIGURE as f, START_PUSH, STEP } from './config'
-import { EQUIPMENT_SLOTS } from '../skier'
+import { DEFAULT_LOOK, EQUIPMENT_SLOTS } from '../skier'
 import { gearLook } from './gear-look'
 import { initialState } from './physics'
 import { skier } from './skier-model'
@@ -47,7 +47,7 @@ it('builds a smooth, human-sized skier within the mesh and triangle budgets incl
   expect(heads).toBeGreaterThan(6.8)
   expect(heads).toBeLessThan(7.6)
   expect((hips.position.y - f.ankle) / bounds.max.y).toBeCloseTo(.5, 1)
-  expect(meshes.length).toBeLessThanOrEqual(16)
+  expect(meshes.length).toBeLessThanOrEqual(18)
   expect(new Set(meshes.map(m => m.material)).size).toBeLessThanOrEqual(2)
   let triangles = 0
   for (const { geometry, material } of meshes) {
@@ -58,15 +58,15 @@ it('builds a smooth, human-sized skier within the mesh and triangle budgets incl
       expect(material).toMatchObject({ flatShading: false, vertexColors: true, fog: false })
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
   }
-  expect(triangles).toBeLessThanOrEqual(9000)
+  expect(triangles).toBeLessThanOrEqual(13000)
 })
 
-it('shares all geometry across eight independently fading skiers and releases it once per race', () => {
+it('shares rival geometry across seven independently fading skiers and releases it once per race', () => {
   const racers = Array.from({ length: 8 }, (_, id) => figure(id))
   const player = racers[0]!
   player.setOverlap(true)
   for (const racer of racers.slice(1)) {
-    racer.meshes.forEach((m, i) => expect(m.geometry).toBe(player.meshes[i]!.geometry))
+    racer.meshes.forEach((m, i) => expect(m.geometry).toBe(racers[1]!.meshes[i]!.geometry))
     expect(racer.body.material.opacity).toBe(1)
     expect(racer.shadow.material.opacity).toBeGreaterThan(player.shadow.material.opacity)
   }
@@ -210,8 +210,8 @@ it('keeps the curved hem tucked just inside the trousers through turns, flight a
     { lastInput: { brake: true, steer: 0, tuck: false } }, ...recovery]) {
     pose(stance)
     const center = pelvis.getWorldPosition(new T.Vector3())
-    for (let i = 0; i < 24; i++) {
-      const point = body.localToWorld(new T.Vector3().fromBufferAttribute(hem, i))
+    for (let i = 0; i < 29; i++) {
+      const point = body.localToWorld(new T.Vector3().fromBufferAttribute(hem, i * 4))
       const inward = center.clone().sub(point).normalize()
       ray.set(point.clone().addScaledVector(inward, -.1), inward)
       const hit = ray.intersectObject(pelvis)[0]!
@@ -239,14 +239,15 @@ it('shows a rounded trouser seat directly below the jacket in a rear close-up', 
   expect(back(.14).object.name).toBe('torso')
 })
 
-it('shares only matching variants and keeps even mixed sets under 11k triangles with the marker', () => {
+it('shares only matching variants and keeps even mixed sets under 13k triangles with the marker', () => {
   const cache = new Map<string, T.BufferGeometry>()
   const base = skier(0, gearLook(), cache)
   const mixed = gearLook({ helmet: 'helmet-2', suit: 'suit-3', boots: 'boots-2', skis: 'skis-4', poles: 'poles-4' })
   const other = skier(0, mixed, cache)
-  const rival = skier(1, mixed, cache)
+  const face = { ...DEFAULT_LOOK, hair: 'hair-long', eyes: 'eyes-lashes' } as const
+  const rival = skier(1, mixed, cache, face)
   expect(rival.marker).toBeUndefined()
-  expect(rival.body.geometry).toBe(base.body.geometry)
+  expect(rival.body.geometry).not.toBe(base.body.geometry)
   expect(other.body.geometry).not.toBe(base.body.geometry)
   expect(other.body.geometry).toBe(skier(0, { ...mixed, boots: gearLook().boots }, cache).body.geometry)
   const tiers = [1, 2, 3, 4].map(tier =>
@@ -255,7 +256,7 @@ it('shares only matching variants and keeps even mixed sets under 11k triangles 
   let max = 0
   for (const { suit } of tiers) for (const { helmet } of tiers) for (const { poles } of tiers)
     for (const { boots } of tiers) for (const { skis } of tiers) {
-      const model = skier(0, { suit, helmet, poles, boots, skis }, cache)
+      const model = skier(0, { suit, helmet, poles, boots, skis }, cache, face)
       let triangles = 0, meshes = 0
       for (const object of [model.root, model.shadow]) object.traverse(o => {
         if (!(o instanceof T.Mesh)) return
@@ -266,10 +267,13 @@ it('shares only matching variants and keeps even mixed sets under 11k triangles 
           checked.add(o.geometry)
         }
       })
-      expect(meshes).toBe(17)
+      expect(meshes).toBe(18)
       max = Math.max(max, triangles)
     }
-  expect(max).toBeLessThanOrEqual(11000)
+  let count = 0
+  rival.root.traverse(o => { if (o instanceof T.Mesh) count += o.geometry.index.count / 3 })
+  expect(count + rival.shadow.geometry.index!.count / 3).toBeLessThanOrEqual(10000)
+  expect(max).toBeLessThanOrEqual(13000)
   for (const part of cache.values()) part.dispose()
   expect(cache.size).toBe(0)
 })
@@ -306,4 +310,26 @@ it('double-poles off the line, hands swinging from ahead to behind, then settles
   pose({ elapsed: 10 })
   expect(settled.distanceTo(hand())).toBeLessThan(.001)
   expect(reaching.y).toBeGreaterThan(settled.y)
+})
+
+it.each([1, 2, 3, 4])('hides trousers inside cuff %i on both moving shins', tier => {
+  const gear = gearLook({ boots: 'boots-' + tier })
+  const model = skier(0, gear)
+  const ray = new T.Raycaster()
+  for (const stance of [{}, { tucking: true }, { lastInput: { brake: true, steer: 0, tuck: false } }]) {
+    const state = { ...initialState(), speed: 25, ...stance }
+    model.pose(state, state, 1, 5, false)
+    model.root.updateMatrixWorld()
+    for (const shin of model.root.getObjectsByProperty('name', 'shin')) {
+      for (const drop of [.005, .045, .058]) for (let i = 0; i < 12; i++) {
+        const a = (i + .25) * Math.PI / 6
+        const center = shin.localToWorld(new T.Vector3(0, gear.boots.height - f.ankle - f.shin - drop, 0))
+        const out = new T.Vector3(Math.sin(a), 0, Math.cos(a)).transformDirection(shin.matrixWorld)
+        ray.set(center.clone().addScaledVector(out, .15), out.negate())
+        const hit = ray.intersectObject(shin)[0]!
+        expect(hit.distance).toBeLessThan(.071)
+        expect((shin as T.Mesh).geometry.getAttribute('color').getX(hit.face!.a)).not.toBe(-2)
+      }
+    }
+  }
 })

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { CONTACT, EFFECTS, FIGURE as f, START_PUSH, VIEW } from './config'
 import type { RacerState } from './types'
-import { gearLook, navy } from './gear-look'
+import { DEFAULT_LOOK, type Look } from '../skier/look'
+import { gearLook, navy, rivalGear, type GearLook } from './gear-look'
 import { disposeOnce, geometry, suitMaterial } from './skier-geometry'
 
 const { lerp, damp, smoothstep } = T.MathUtils
@@ -42,12 +43,13 @@ function playerMarker(shadow: T.Mesh) {
   return marker
 }
 
-export function skier(id: number, look = gearLook(), cache?: Map<string, T.BufferGeometry>) {
-  if (id) look = gearLook()
+export function skier(id: number, look: GearLook = gearLook(), cache?: Map<string, T.BufferGeometry>,
+  face: Look = DEFAULT_LOOK, bare = false) {
+  if (id) look = rivalGear
   const root = new T.Group(), hips = new T.Group()
   root.add(hips)
   hips.name = 'hips'
-  const parts = geometry(look, cache)
+  const parts = geometry(look, cache, face, bare)
   const material = suitMaterial(id, look)
   disposeOnce(material)
   function mesh(key: keyof typeof parts, parent: T.Object3D = hips) {
@@ -57,7 +59,8 @@ export function skier(id: number, look = gearLook(), cache?: Map<string, T.Buffe
     return part
   }
   const pelvis = mesh('pelvis'), body = mesh('torso')
-  const head = mesh('helmet', body)
+  const head = mesh('head', body), helmet = bare ? undefined : mesh('helmet', body)
+  if (helmet) helmet.position.y = f.neck
   head.position.y = f.neck
   const limbs = [-1, 1].map(side => {
     const glove = mesh('glove')
@@ -133,6 +136,7 @@ export function skier(id: number, look = gearLook(), cache?: Map<string, T.Buffe
     body.rotation.set(-pitch * (1 - prone) - push * f.glidePitch, f.sideRoll * push * prone,
       (edge * f.counter + sway * VIEW.wobble) * (1 - prone), 'ZXY')
     head.rotation.x = -body.rotation.x * f.headLift
+    if (helmet) helmet.rotation.x = head.rotation.x
 
     const tilt = -kick * Math.sin(spin) * VIEW.twist * (1 - roll)
     for (const { side, ski, thigh, shin } of limbs) {

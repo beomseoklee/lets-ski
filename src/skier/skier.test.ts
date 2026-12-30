@@ -178,3 +178,12 @@ it('can afford coaching after fifteen last-place finishes using free practice', 
   }
   expect(success(api.train(skier, 'strength-2')).skier).toMatchObject({ money: 0, baseAbilities: { strength: 21 } })
 })
+
+it('changes only appearance, preserving every race and leaving the input alone', () => {
+  const original = success(api.applyRaceResult(funded, race)).skier
+  const before = structuredClone(original)
+  const look = { ...api.DEFAULT_LOOK, eyes: 'eyes-lashes' } as const
+  expect(success(api.changeLook(original, look)).skier).toEqual({ ...before, look })
+  expect(api.changeLook(original, { ...look, eyes: 'missing' } as unknown as api.Look)).toMatchObject({ code: 'invalid-look' })
+  expect(original).toEqual(before)
+})

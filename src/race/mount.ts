@@ -3,6 +3,7 @@ import { skierView } from '../ui/skier-view'
 import type { SkierStore } from '../ui/context'
 import { button, el, formatMoney } from '../ui/dom'
 import type { RaceArt } from './art'
+import { rivalFaces } from './faces'
 import { gearLook, racerColor } from './gear-look'
 import { STEP } from './config'
 import { clock, createHud } from './hud'
@@ -57,6 +58,7 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
   // The player and the best rival, better place first.
   const rival = race.standings.find(r => r.id)!
   const pair = race.standings.filter(r => !r.id || r === rival)
+    .map(r => ({ ...r, look: r.id ? rivalFaces(race.seed)[r.id - 1]! : skier.look }))
   const portraits = el('div', { class: 'race-podium' }, skierView({ skier, store }, undefined, pair).element,
     ...pair.map(r => el('p', {}, el('strong', { text: r.name }), (r.id ? '' : 'You · ') + placed(r))))
   const panel = el('div', { class: 'panel' }, heading,
@@ -230,7 +232,8 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     mute,
     button('Leave race', leave)))
   try {
-    scene = factory(hud.viewport, current, options.art.textures, gearLook(skier.equipped))
+    scene = factory(hud.viewport, current, options.art.textures, gearLook(skier.equipped),
+      [skier.look, ...rivalFaces(current.seed)])
     // The class picker starts this race from a click, after loading local art.
     if (paused) sound.pause(true)
     else if (navigator.userActivation?.hasBeenActive !== false) sound.gesture()
