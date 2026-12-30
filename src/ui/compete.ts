@@ -47,14 +47,14 @@ export function renderCompete(ctx: ScreenContext): HTMLElement {
         el('h3', { text: c.name }), el('p', { text: c.sentence }),
         el('div', { class: 'slope-ratings' }, rating('Steepness', c.steepness), rating('Bends', c.bends),
           rating('Obstacles', c.obstacles), rating('Ice', c.ice)),
-        el('strong', { text: 'Counts more here: ' + title(c.helps) }),
+        el('strong', { text: c.note }),
         button('Race ' + c.name, () => start(level, slope), { class: 'btn-primary' }))
       if (lastSlope === slope) {
         card.setAttribute('aria-current', 'true')
         tracks.prepend(card)
       } else tracks.append(card)
     }
-    content.replaceChildren(el('p', { text: title(level) + ' class. Speed helps on every slope, and each slope rewards something else too.' }), tracks, button('Back', exit))
+    content.replaceChildren(el('p', { text: title(level) + ' class. Speed helps most on every slope.' }), tracks, button('Back', exit))
     heading.focus()
   }
 

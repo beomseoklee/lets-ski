@@ -28,14 +28,14 @@ Everyone pushes off down a steep ramp at "Go!". Contact is gentle for the first 
 
 The six classes run from beginner to Olympic. Each step up brings bigger bends, more obstacles, narrower gates and stronger rivals. The Olympic class opens after a top-three finish in master.
 
-All four slopes are open in every class you've unlocked, and they pay the same prizes. Speed helps most everywhere. The last column shows what counts more on that slope than on the others.
+All four slopes are open in every class you've unlocked, and they pay the same prizes. Speed helps most on every slope.
 
-| Slope | What it's like | Counts more |
+| Slope | What it's like | Stands out for |
 | --- | --- | --- |
-| Whisper Woods | Tight turns between the pines | Turning |
-| Blue Glacier | Sweeping bends and wide sheets of ice | Speed |
-| Eagle Face | Steep, rocky and full of drops | Stamina |
-| Rumble Run | Moguls and deep ruts | Balance |
+| Whisper Woods | Tight turns between the pines | Most obstacles, and the tightest bends up to Master |
+| Blue Glacier | Sweeping bends and wide sheets of ice | The iciest slope |
+| Eagle Face | Steep, rocky and full of drops | The steepest slope |
+| Rumble Run | Moguls and deep ruts | Balance and stamina count more |
 
 ## First-time setup
 
