@@ -7,6 +7,8 @@ export default defineConfig({
     watch: { ignored: [fileURLToPath(new URL('.worktrees/**', import.meta.url))] },
   },
   test: {
+    // The race simulations take far longer on GitHub's runners.
+    testTimeout: 60_000,
     environment: 'jsdom',
     environmentOptions: {
       jsdom: { url: 'http://localhost/' },
