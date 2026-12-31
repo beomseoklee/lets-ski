@@ -2,6 +2,8 @@
 
 A single-player 3D ski racing game for the browser. Train your skier, buy better gear, and race computer rivals from Beginner to Olympic class. Built with TypeScript, Three.js and Vite.
 
+**[Play it in your browser](https://beomseoklee.github.io/lets-ski/)**
+
 ![Eight skiers leaving the start on Eagle Face, with the ski town in the valley below](docs/screenshots/start.jpg)
 
 The game runs offline, with no network calls and no CDN. You can keep up to five skiers. They save in your browser, and you can export them to a file and import them again.
@@ -75,6 +77,8 @@ All four slopes are open in every class you've unlocked, and they pay the same p
 | `npm run typecheck` | Checks types |
 | `npm run build` | Builds the game into `dist/` |
 | `npm run preview` | Serves the build |
+
+Every push to `main` runs the tests, then publishes the game to GitHub Pages.
 
 ## Layout
 
