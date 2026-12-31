@@ -1,6 +1,35 @@
 # Let's Ski
 
-A single-player, offline ski game for the browser. Create up to five skiers, train them and buy gear. The game makes no network calls and uses no CDN.
+A single-player 3D ski racing game for the browser. Train your skier, buy better gear, and race computer rivals from Beginner to Olympic class. Built with TypeScript, Three.js and Vite.
+
+![Eight skiers leaving the start on Eagle Face, with the ski town in the valley below](docs/screenshots/start.jpg)
+
+The game runs offline, with no network calls and no CDN. You can keep up to five skiers. They save in your browser, and you can export them to a file and import them again.
+
+## Screenshots
+
+| Whisper Woods, Advanced class | Blue Glacier, Olympic class |
+| --- | --- |
+| ![Racing past a gate at sunset, ahead of the pack](docs/screenshots/whisper-woods.jpg) | ![Racing down a steep ice slope beside rivals](docs/screenshots/blue-glacier.jpg) |
+
+| Choose a skier | Train | Buy |
+| --- | --- | --- |
+| ![Skier slots, each showing a skier's own look and gear](docs/screenshots/skiers.jpg) | ![Free practice sessions for each ability](docs/screenshots/train.jpg) | ![Skis for sale beside a preview of the skier](docs/screenshots/buy.jpg) |
+
+## Quick start
+
+You need Node.js 22 (22.22.2 or newer), 24 (24.15 or newer) or 26, and a browser with WebGL 2.
+
+```sh
+git clone https://github.com/beomseoklee/lets-ski.git
+cd lets-ski
+npm install
+npm run dev
+```
+
+Then open the address that Vite prints.
+
+## How it works
 
 New skiers start with $0, starter gear and three free practice sessions.
 Use **Train** to improve speed, turning, balance, stamina or strength.
@@ -37,13 +66,15 @@ All four slopes are open in every class you've unlocked, and they pay the same p
 | Eagle Face | Steep, rocky and full of drops | The steepest slope |
 | Rumble Run | Moguls and deep ruts | Balance and stamina count more |
 
-## First-time setup
+## Commands
 
-```sh
-npm install
-```
-
-Run `npm run dev` to start Vite. Use `npm test` to run tests, `npm run typecheck` to check types, and `npm run build` to build into `dist/`. Serve the build with `npm run preview`.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts the game for development |
+| `npm test` | Runs the tests |
+| `npm run typecheck` | Checks types |
+| `npm run build` | Builds the game into `dist/` |
+| `npm run preview` | Serves the build |
 
 ## Layout
 
@@ -52,3 +83,8 @@ Run `npm run dev` to start Vite. Use `npm test` to run tests, `npm run typecheck
 - `src/skier/` manages skier state, balance values (`config.ts`) and saves. See its README.
 - `src/race/` contains the race simulation, 3D view and results. Tune classes in `config.ts` and slopes in `slopes.ts`.
 - `public/art/` holds race art and other images. Missing race images fall back to simple shapes.
+- `docs/` holds the README screenshots and the art style samples.
+
+## License
+
+[MIT](LICENSE)

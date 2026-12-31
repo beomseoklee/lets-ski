@@ -6,3 +6,22 @@ dist/
 coverage/
 logs/
 *.log
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+.npmrc
+.claude/settings.local.json
+
+# Tools and editors
+.vite/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.idea/
+.vscode/
+*.swp
