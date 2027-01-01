@@ -28,7 +28,7 @@ function profile({ length, center, height }: Course) {
   return { finish, distanceLeft }
 }
 
-export function createHud(race: Race) {
+export function createHud(race: Race, touch = false) {
   const { course } = race
   const { finish, distanceLeft } = profile(course)
   const stats = el('div', { class: 'race-stats' })
@@ -87,7 +87,7 @@ export function createHud(race: Race) {
       }
       lastElapsed = player.elapsed
     }
-    const text = paused ? 'Paused · P or Esc to resume' : current.countdown > 0 ? String(countdownBeat(current.countdown))
+    const text = paused ? touch ? 'Paused' : 'Paused · P or Esc to resume' : current.countdown > 0 ? String(countdownBeat(current.countdown))
       : player.elapsed < until ? message : player.elapsed < BEAT ? 'Go!' : ''
     if (notice.textContent !== text) {
       notice.textContent = text

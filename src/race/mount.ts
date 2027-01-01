@@ -8,11 +8,13 @@ import { rivalFaces } from './faces'
 import { gearLook, racerColor } from './gear-look'
 import { PODIUM, STEP } from './config'
 import { clock, createHud } from './hud'
+import { createPace } from './pace'
 import { createRace, stepRace } from './race'
 import { prizeFor, xpFor } from './rewards'
 import { createScene, type RaceScene } from './scene'
 import { createRaceId, settleRace } from './settle'
 import { createSound } from './sound'
+import { createThumb } from './thumb'
 import type { Input, Race } from './types'
 
 interface MountOptions {
@@ -95,11 +97,17 @@ function results(root: HTMLElement, options: MountOptions, race: Race, raceId: s
 export function mountRace(container: HTMLElement, options: MountOptions,
   factory: typeof createScene = createScene): () => void {
   const { skierId, store, skierClass, onExit } = options
-  const root = el('div', { class: 'race' })
+  const touch = !!window.matchMedia?.('(pointer: coarse)').matches
+  const root = el('div', { class: touch ? 'race race-touch' : 'race' })
   container.replaceChildren(root)
   const sound = createSound()
   const held = new Set<string>()
-  const clear = () => held.clear()
+  const thumb = touch ? createThumb() : undefined
+  const pace = touch ? createPace() : undefined
+  function clear() {
+    held.clear()
+    thumb?.clear()
+  }
   let scene: RaceScene | undefined
   let observer: ResizeObserver | undefined
   let frame = 0
@@ -114,6 +122,8 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', visibility)
     root.removeEventListener('pointerdown', sound.gesture)
+    root.removeEventListener('pointerup', sound.gesture)
+    root.classList.remove('race-touch')
     sound.dispose()
     observer?.disconnect()
     clear()
@@ -144,7 +154,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   let current = createRace({ skierClass, slope: options.slope, seed: Math.floor(Math.random() * 2 ** 32),
     playerName: skier.name, playerProfile: getSkierControlProfile(skier) })
   let previous = current
-  const hud = createHud(current)
+  const hud = createHud(current, touch)
   const input: Input = { steer: 0, tuck: false, brake: false }
   let paused = document.hidden
   let last: number | undefined
@@ -155,6 +165,10 @@ export function mountRace(container: HTMLElement, options: MountOptions,
   }, { class: 'race-mute', ariaLabel: 'Mute race audio' })
   mute.setAttribute('aria-pressed', String(sound.muted))
   mute.setAttribute('aria-keyshortcuts', 'M')
+  const pauser = button('Pause', () => {
+    pause(!paused)
+    hud.viewport.focus({ preventScroll: true })
+  }, { class: 'race-pause' })
   function toggleSound() {
     mute.setAttribute('aria-pressed', String(sound.toggle()))
   }
@@ -163,6 +177,9 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     paused = value
     sound.pause(value)
     last = undefined
+    pace?.reset()
+    root.classList.toggle('race-paused', paused)
+    pauser.textContent = paused ? 'Resume' : 'Pause'
     if (paused) drawStill()
     hud.update(current, paused)
   }
@@ -202,12 +219,15 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     if (stopped) return
     if (!root.isConnected) return unmount()
     if (!paused && !document.hidden) {
-      const dt = Math.min(.1, Math.max(0, (now - (last ?? now)) / 1000))
+      const elapsed = Math.max(0, (now - (last ?? now)) / 1000)
+      const dt = Math.min(.1, elapsed)
       last = now
       remainder += dt
-      input.steer = +(held.has('ArrowRight') || held.has('KeyD')) - +(held.has('ArrowLeft') || held.has('KeyA'))
-      input.tuck = held.has('ArrowUp') || held.has('KeyW')
-      input.brake = held.has('ArrowDown') || held.has('KeyS') || held.has('Space')
+      const push = thumb?.input
+      const steer = +(held.has('ArrowRight') || held.has('KeyD')) - +(held.has('ArrowLeft') || held.has('KeyA'))
+      input.steer = steer || (push?.steer ?? 0)
+      input.tuck = held.has('ArrowUp') || held.has('KeyW') || !!push?.tuck
+      input.brake = held.has('ArrowDown') || held.has('KeyS') || held.has('Space') || !!push?.brake
       while (remainder >= STEP) {
         previous = current
         current = stepRace(previous, input)
@@ -222,6 +242,7 @@ export function mountRace(container: HTMLElement, options: MountOptions,
         }
       }
       try {
+        if (pace?.slow(elapsed)) scene!.lighten?.()
         scene!.draw(previous, current, remainder / STEP, dt)
         hud.update(current, paused)
       } catch {
@@ -233,9 +254,11 @@ export function mountRace(container: HTMLElement, options: MountOptions,
 
   root.append(hud.viewport, el('div', { class: 'race-controls' },
     el('strong', { text: SLOPE_CONFIG[current.course.slope].name }),
-    el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause · M mute · Place counts penalties' }),
+    touch ? pauser : el('span', { text: '← → / A D steer · ↑ / W tuck · ↓ / S / Space brake · P / Esc pause · M mute · Place counts penalties' }),
     mute,
-    button('Leave race', leave)))
+    button('Leave race', leave)), ...thumb ? [thumb.pad] : [])
+  root.classList.toggle('race-paused', paused)
+  if (paused) pauser.textContent = 'Resume'
   try {
     scene = factory(hud.viewport, current, options.art.textures, gearLook(skier.equipped),
       [skier.look, ...rivalFaces(current.seed)])
@@ -243,6 +266,8 @@ export function mountRace(container: HTMLElement, options: MountOptions,
     if (paused) sound.pause(true)
     else if (navigator.userActivation?.hasBeenActive !== false) sound.gesture()
     root.addEventListener('pointerdown', sound.gesture)
+    // Phones only let a race start sounding once a touch ends.
+    root.addEventListener('pointerup', sound.gesture)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', clear)

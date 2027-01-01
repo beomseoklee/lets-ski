@@ -12,6 +12,8 @@ import type { Race } from './types'
 export interface RaceScene {
   step?(previous: Race, current: Race, brake: boolean): void
   resize(): void
+  /** Trade sharpness, then blur, for speed. */
+  lighten?(): void
   draw(previous: Race, current: Race, alpha: number, dt: number, paused?: boolean): void
   dispose(): void
 }
@@ -72,13 +74,24 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       }
     }
     const lerp = T.MathUtils.lerp
+    let sharpest = 2
+    let plain = false
     function resize() {
       const width = Math.max(1, host.clientWidth)
       const height = Math.max(1, host.clientHeight)
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+      renderer.setPixelRatio(Math.min(sharpest, window.devicePixelRatio || 1))
       renderer.setSize(width, height, false)
       camera.aspect = width / height
       camera.updateProjectionMatrix()
+    }
+
+    function lighten() {
+      if (sharpest > 1.5) sharpest = 1.5
+      else {
+        sharpest = 1
+        plain = true
+      }
+      resize()
     }
 
     const normal = new T.Vector3(), right = new T.Vector3(), back = new T.Vector3()
@@ -150,9 +163,9 @@ export function createScene(host: HTMLElement, race: Race, textures?: RaceTextur
       horizon.rotation.y = camera.rotation.y * (textures?.backdrop ? .5 : 1)
       effects.draw(pos, !!reducedMotion?.matches)
       updateOverlap(current)
-      blur!.draw(current, models[0]!, projection, dt, paused || !!reducedMotion?.matches)
+      blur!.draw(current, models[0]!, projection, dt, plain || paused || !!reducedMotion?.matches)
     }
-    return { resize, draw, step: effects.step, dispose }
+    return { resize, lighten, draw, step: effects.step, dispose }
   } catch (error) {
     dispose()
     throw error

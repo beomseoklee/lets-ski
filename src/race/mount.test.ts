@@ -388,3 +388,51 @@ it('names the Olympic slope and celebrates a podium', () => {
   expect(options.onExit).toHaveBeenCalledOnce()
   stop()
 })
+
+it('races by touch: one pad steers, tucks and brakes, and a button pauses', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+  const { start, host, scene, control } = setup()
+  const lighten = vi.fn()
+  Object.assign(scene, { lighten })
+  start()
+  const root = host.querySelector('.race')!
+  const pad = host.querySelector<HTMLElement>('.race-pad')!
+  vi.spyOn(pad, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 200))
+  const touch = (type: string, clientX = 100, clientY = 100) =>
+    pad.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, clientY, bubbles: true }))
+  const player = () => (scene.draw.mock.lastCall![1] as Race).racers[0]!.state
+  touch('pointerdown', 180, 20)
+  tick(40)
+  expect(player().lastInput).toMatchObject({ steer: 1, tuck: true, brake: false })
+  touch('pointermove', 100, 190)
+  tick()
+  expect(player().lastInput).toMatchObject({ steer: 0, tuck: false, brake: true })
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }))
+  tick()
+  expect(player().lastInput).toMatchObject({ steer: -1, brake: true })
+  control('Pause').click()
+  expect(root.classList.contains('race-paused')).toBe(true)
+  expect(host.querySelector('.race-notice')?.textContent).toBe('Paused')
+  control('Resume').click()
+  tick()
+  expect(player().lastInput).toMatchObject({ steer: 0, tuck: false, brake: false })
+  // The test clock runs at ten frames a second.
+  expect(lighten).not.toHaveBeenCalled()
+  tick(61)
+  expect(lighten).toHaveBeenCalledOnce()
+})
+
+it('returns to the normal page for touch results, and adds nothing for a mouse', () => {
+  const mouse = setup()
+  const stop = mouse.start()
+  expect(mouse.host.querySelector('.race-pad, .race-pause, .race-touch')).toBeNull()
+  stop()
+  localStorage.clear()
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+  const { start, host } = setup()
+  start('winner')
+  expect(host.querySelector('.race-touch .race-pad')).toBeTruthy()
+  tick(3)
+  expect(host.querySelector('.race-results')).toBeTruthy()
+  expect(host.querySelector('.race-pad, .race-touch')).toBeNull()
+})

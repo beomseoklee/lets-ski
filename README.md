@@ -50,6 +50,7 @@ Everyone pushes off down a steep ramp at "Go!". Contact is gentle for the first 
 - Hold **↑** or **W** to tuck on straights for a clear gain in speed. Release to turn harder and recover stamina. Turning costs a little speed.
 - At high speed, everything except your own skier blurs. The snow and gates straight ahead blur least. Turn on reduced motion in your system settings to keep everything sharp.
 - Brake with **↓**, **S** or **Space**. Pause and resume with **P** or **Escape**. Switching tabs pauses the race.
+- On a phone or tablet, the race fills the screen with one thumb control. Push it up to tuck, down to brake and sideways to steer, or diagonally to do two at once. **Pause** also shows **Mute** and **Leave race**. If the race runs slowly, the picture gets a little less sharp to keep up.
 - Press **M** to mute or unmute race sounds.
 - **Distance left** follows the bends and slope of the course centreline. **Height left** is the vertical drop to the finish. Both are in metres.
 - Train **strength** to get pushed less in collisions and **balance** to stay upright. Both help you get up faster.

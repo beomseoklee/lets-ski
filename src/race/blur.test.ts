@@ -210,6 +210,22 @@ it('matches the capped drawing buffer, reuses one MSAA target and releases the p
   second.view.dispose()
 })
 
+it('lightens in two steps: a smaller picture, then no blur', () => {
+  const { host, view, draw } = setup()
+  Object.defineProperties(host, { clientWidth: { value: 600 }, clientHeight: { value: 300 } })
+  vi.stubGlobal('devicePixelRatio', 3)
+  view.resize()
+  expect(renderer.domElement.width).toBe(1200)
+  view.lighten!()
+  expect(renderer.domElement.width).toBe(900)
+  expect(draw()).toBe(BLUR.strength)
+  view.lighten!()
+  view.resize()
+  expect(renderer.domElement.width).toBe(600)
+  expect(draw()).toBe(0)
+  view.dispose()
+})
+
 it('restores a sharp paused frame after context loss and stops listening on exit', () => {
   const { draw, view } = setup()
   expect(draw()).toBe(BLUR.strength)
